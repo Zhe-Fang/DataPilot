@@ -2,182 +2,90 @@
 
 # DataPilot
 
-**本地优先、可审计的商业与财务数据分析 Agent**
-
-OpenAI 原生 Tool Calling · 确定性 DSL 与语义层 · SHA-256 锁定 Docker 沙箱 · MCP 与全链路可观测
+**用自然语言分析业务和财务表格，点开结论就能检查计算步骤。**
 
 [![CI](https://github.com/Zhe-Fang/DataPilot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Zhe-Fang/DataPilot/actions/workflows/ci.yml)
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
-[![React 19 + Vite](https://img.shields.io/badge/Frontend-React%2019%20%2B%20Vite-61DAFB?logo=react&logoColor=black)](frontend/package.json)
-[![Docker Sandbox](https://img.shields.io/badge/Sandbox-Docker%20Locked-2496ED?logo=docker&logoColor=white)](docker/sandbox/Dockerfile)
-[![固定规划器端到端回归（24/24）](https://img.shields.io/badge/Fixed%20planner%20E2E%20regression-24%2F24-2EA043)](benchmark/EVAL-SPEC.md)
-[![Agent Loop V2](https://img.shields.io/badge/Agent%20Loop%20V2-Evaluation-2563EB)](reports/V2-EVALUATION.md)
-[![真实模型 Tool Calling A/B 报告](https://img.shields.io/badge/Live%20LLM%20report-Tool%20Calling%20A%2FB-526780)](reports/LIVE-EVAL-REPORT.md)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![React](https://img.shields.io/badge/React-19-087EA4?logo=react&logoColor=white)](frontend/package.json)
+[![Docker](https://img.shields.io/badge/Docker-断网执行-1868DB?logo=docker&logoColor=white)](docker/sandbox/Dockerfile)
+[![MIT](https://img.shields.io/badge/License-MIT-326A5A)](LICENSE)
 
-[English](README.md) | **简体中文**
-
-[端到端演示](#端到端演示) · [为什么做 DataPilot](#为什么做-datapilot) · [核心能力](#核心能力展示) · [系统架构](#系统架构) · [评测与验证](#评测与工程质量验证) · [快速开始](#快速开始)
+[English](README.md)　·　**简体中文**　·　[快速开始](#快速开始)　·　[评测报告](reports/V2-EVALUATION.md)　·　[系统架构](#系统架构)
 
 </div>
 
----
+## “那只看东区呢？”
 
-**六题离线回放**　打开 [index.html](reports/v2/index.html)，在 GitHub 选择 Download raw file 后用浏览器打开，无需安装依赖或配置密钥。页面收录合成数据上的真实模型回答、审查意见和工具结果。已启动工作台时，也可以从空白会话或「示例场景」打开「实测回放 · 讲座人次归因」。
+用户把“青禾值”定义为**未退款订单的金额合计**。换个会话，上传新一期订单，全部地区合计 60 元。追问东区时，Agent 先查出表里用“东”表示东区，再沿用未退款条件，算出 **3 条明细，共 20 元**。点开步骤 2，可以直接核对这两个筛选条件。
 
-![DataPilot V2 讲座人次分析与证据回放](reports/v2/preview.png)
+[![工作台离线回放，查看已保存的口径、东区追问和汇总依据](assets/showcase/memory-replay.gif)](assets/showcase/memory-replay.mp4)
 
-**全馆只增加 51 人次，海星队为什么能增加 101？** 打开 Q3 的步骤 4，核对三支队伍的六行明细。Q2 可以对照初稿与修订稿，Q5 展示了平均数正确、附注却混淆月份的错误。
+[高清短片](assets/showcase/memory-replay.mp4) · [查看静态截图](assets/showcase/memory-steps.png) · [下载示例订单](reports/v2/orders.csv) · [原版完整演示，含 Excel 导入与 Python 授权](assets/showcase/demo-walkthrough.mp4)
 
-[真实模型评测](reports/V2-EVALUATION.md) · [复算数据](reports/v2/README.md) · [工作台全览](assets/showcase/hero-workbench.png)
+<sub>上图用真实 Flash 请求留下的工具选择和回答，在 V2.1 工作台上离线回放。订单为合成数据，金额由本地程序重新计算。画面中的耗时只反映本次回放。</sub>
 
-首批 12 个新任务完整通过 9 个。另 6 道讲座题中，独立上下文审查前后均有 4 份报告完整通过。
+## 从一个数字查到原始证据
 
----
+**全馆人次只增加 51，海星队为什么能增加 101？** 海星队增加 101，启明队增加 17，星河队减少 67。打开回放的 Q3，点「步骤 4」，就能检查三个队、两个月的六行数据。这些数据能解释增量来自哪里，无法说明观众为什么到场。
 
-## 端到端演示
+[![天文馆讲座人次分解，点击查看回放文件](reports/v2/preview.png)](reports/v2/index.html)
 
-![DataPilot 端到端操作演示](assets/showcase/demo-walkthrough.gif)
+**免安装体验**　打开 [六题回放文件](reports/v2/index.html)，点击 GitHub 的 **Download raw file**，在浏览器打开下载的 HTML。无需密钥。Q2 展示修订后仍不完整的引用，Q5 展示正确均值旁边的错误附注。
 
-<sub>如需 1.0× 原速高清完整版视频，可下载 [`demo-walkthrough.mp4`](assets/showcase/demo-walkthrough.mp4)（4.8 MB，1 分 45 秒全程实时交互）。</sub>
+## 评测结果
 
----
+在合成业务表上调用 DeepSeek Flash。首测前固定题目、评分规则和独立参考答案。下表每行回答不同的问题，不能合并成一个准确率。
 
-## 为什么做 DataPilot？
+| 问题 | 实际结果 | 如何核对 |
+| --- | --- | --- |
+| 能否交付完整答案？ | **9/12** 个新任务完整通过。共提交 14 次，含两组追问。另 3 题的附加说明或引用有误。 | [逐题评分](reports/V2-EVALUATION.md) |
+| 加一轮独立审查有用吗？ | 另 6 题审查前后均为 **4/6**。一次修订纠正了推断，引用仍有缺漏。平均每题多约 0.8 秒，默认关闭。 | [初稿与修订结果](reports/v2/results.json) |
+| 连续追问能否沿用正确口径？ | V2.1 的 9 轮连续对话中，6 个计算目标均算对，3 份总结被误拦，3 次应澄清时有 2 次正确澄清。主回答完整交付 **5/9**。 | [复现步骤与修复边界](reports/V2.1-MEMORY.md) |
 
-真实商业与财务报表会暴露出玩具级 LLM 数据分析工具的典型缺陷，DataPilot 针对这些真实痛点逐项做了工程闭环：
-
-| 真实业务痛点 | 常见 LLM 数据分析工具 | DataPilot 的确定性解法 |
-| :--- | :--- | :--- |
-| **数值幻觉与口算偏差** | 模型在回复文本中直接做汇总或估算 | **单步分析的零模型 `SYNTHESIZE` 发布闸门**：只有通过独立核验的结果才会发布；可选的 `AI 解读` 在发布*之后*异步生成，严格锚定已核验数值 |
-| **脏 Excel 合并标题与编码乱码** | 默认把第 1 行当列名（“销售月报”合并标题导致全表解析失败），或 GB18030 CSV 乱码 | **沙箱隔离导入预览**：宿主机零解析 `.xlsx`；支持点选真实物理表头行、切换工作表、自动识别编码与分隔符（`csv_auto_v1`） |
-| **前导零编号被静默合并（`00123` vs `123`）** | 类型推断将门店号/科目号转为数字，分组汇总时静默合并两家门店 | **前导零保护 + `text_columns` 文本锁**：跨不可变数据集版本持久化，并在 **DSL 校验器** 与 **Route B 行键审计** 双端强制拦截数值化合并 |
-| **财务回测前视偏差（Look-ahead Bias）** | 按报表期末 `period_end` 对齐，静默泄露观测日尚未披露的季报数据 | **自定义表显式披露日绑定（`published_at_column`）**：支持在导入预览或执行前计划感知澄清中绑定任意披露日列（`published_at`/`disclosure_date`/`公告日`）；结构级禁止将 `period_end` 兼作披露日，并跨 CSV/XLSX 统一 UTC 时间戳审计 |
-| **隐藏截断与浮点精度漂移** | 仅导出前 1,000 行却标注“完整导出”；金额换算使用 JS 浮点导致尾差 | **诚实截断披露**（展示总行数、已发布行数与分页上限）+ 基于字符串与 `BigInt` 的 **`精确原值 / 万元视图`** 无损格式化 |
-| **非可信代码执行与密钥泄露风险** | 直接在宿主机跑生成代码，或隐式读取 `.env` | **SHA-256 锁定 Docker 沙箱**（`network=none`、只读 rootfs、`cap_drop=ALL`、非 root `10001:10001`）、Route B 一次性人工授权、进程环境显式设 `AGENT_LLM_ENABLED=false` 时 **0 次 `.env` 读取** |
-
----
-
-## 核心能力展示
-
-### 1. 沙箱隔离脏数据导入与不可变版本控制
-- **宿主机严禁解析 `.xlsx`**：工作表探测、前导行预览、画像生成与查询执行全部收敛在锁定的 `agent-sandbox:m1` 容器内。
-- **物理表头行选择、编号列锁定与显式披露日绑定**：跳过合并标题与空行，从选定表头行起自动探测 CSV 分隔符与编码；支持锁定文本编号列（`text_columns`），并为自定义财报表绑定显式披露日列（`published_at_column`，与文本锁互斥且结构级禁止绑定 `period_end` 列）。
-- **原子版本演进**：默认 `auto_profile=true` 下，修改导入选项须先在沙箱中完成画像校验，成功后才原子写入新版本 `v+1`（宽表预览截断时自动保留视窗外既有绑定），保证历史运行可回放、输入过期提醒准确。
-
-![沙箱导入预览弹窗](assets/showcase/import-preview-modal.png)
-
-### 2. 双轨执行（Route A / Route B）、原生 Tool Calling 与独立核验
-- **原生工具调用**　单轮规划器可在部分兼容端点回退到 `json_object`。Agent Loop 需要原生工具调用支持，模型可按工具结果继续查询、澄清或作答。
-- **Route A（`verified_dsl`）**：基于冻结数据画像校验结构化 DSL 分析计划（对 `COLUMN_MISMATCH` 提供脱敏的结构化定位重试反馈，长度 `<= 256` 字符且零原始列名/单元格泄露），由纯 Python 标准库引擎在 Docker 内确定性执行——原生支持 **`date_trunc`**（`week`/`month`/`quarter`/`year`）并与 `period_shift` / `relative_change` 无缝衔接，支持**确定性计划重放**。
-- **Route B（`sandbox_audited`）**：面对超出 DSL 表达范围的复杂自定义分析，生成受控 Python 脚本并触发 **一次性人工授权审批**，在断网容器内执行，并通过结构、不变量与（声明 `row_keys_in_source` 时的）源表行键一致性审计后才允许发布；Route B 重跑会基于冻结输入重新生成脚本以核验可复现性，结果仍维持 `sandbox_audited` 级别。
-- **证据溯源**　单轮报告可通过计算依据卡片查看筛选与去重规则。有已发布结果行时，可在证据抽屉中查看行值、执行路径和来源。Agent Loop 报告可从发现引用跳至对应步骤，核对口径和工具结果。
-
-![Route B 沙箱 Python 审计执行与运行环境状态](assets/showcase/offline-route-b-approval.png)
-
-### 3. 交互式多图表与财务精度体验
-- **Agent Loop · V2（可选）**　启用模型和原生工具调用后，在工作台为本次提问开启 Agent Loop，或在 `POST /api/runs` 传 `agent_loop: true`。最多 7 轮决策、12 个计算步骤，最后一轮只总结或澄清。Python 须单独授权。
-- **V2 上下文与记忆**　追问按大小保留最近最多 6 轮连续问答。切换表格、版本或遇到缺少输入快照的记录时停止向前读取，切回原表也不会自动接续旧对话。长问题保留首尾。上轮有唯一可用的 DSL 单值结果时，附上实际计算口径供追问参考，跨轮比较仍须重新计算。若比较引用上轮单值而本轮缺少对应依据，系统可将旧值单列为上轮参考，省略无依据的比较。这项检查无法覆盖所有推断。较长的工具历史可按列顺序传递早期表格，保留最新一批结果和原始步骤编号。手动保存的工作区偏好跨会话生效，提示模型优先采用当前问题明确指定的口径。
-- **跨会话业务口径**　探查表结构后，在「业务口径 → 偏好记忆」保存口径名称和计算定义。单表 Agent Loop 只向模型发送提问中点名且适用于当前表的定义，每次最多 4 条。跨会话复用要求文件名、工作表、字段结构与导入设置一致，自定义表 ID 也须一致。同一本地工作区的会话共享这些口径，可在原处编辑、改绑或删除。删除后保留历史报告。
-- **深度审查（默认关闭）**　选中 Agent Loop 后可为本次分析开启，API 同时传 `agent_loop: true` 和 `deep_review: true`。直接回答发布前，由当前模型在独立上下文中核对问题、字段、工具结果和报告。发现可定位的冲突时，原模型可保留结论或局部修订一次。两次调用都不提供工具，合计最多额外 2 次计费调用，共用任务预算。澄清不审查。审查不可用或复核格式无效时保留原文。报告 `review_status` 可为 `passed`（未发现明确冲突）、`unsure`、`kept`、`revised`、`unavailable`，未启用时为空。模型复核不能保证事实正确。
-- **V2 证据与核验**　报告保留运行时的 `step_index`，失败步骤会留下空号。用 `evidence_steps` 中的编号匹配步骤，不要按数组下标查找。模型按决策轮次和调用 ID 区分同批请求的结果。Python 输出含数值时检查数值有限性。纯文本或布尔清单须提供可映射到原表的唯一键，后端校验这些键是否存在于本次输入快照中。
-
-V2 由模型根据本轮工具结果直接撰写分析，系统提供固定标题，检查发现所引用的步骤是否存在。工作台和简报单独标记模型分析（`summary_source: direct`，`grounded: false`）。计算核验与沙箱审计仅覆盖工具执行，不能保证每句解读正确。没有有效总结时只展示计算步骤。
-
-工作台提交分析、行追问、澄清恢复和重放时会发送 `X-Run-Lifetime: event-stream`。切换会话时工作台会保留进度连接。如果提交后 30 秒内没有建立 SSE 连接，或服务端检测到最后一个连接断开后 30 秒内无人重连，运行时会请求取消尚未收尾的任务。重连可从上一条事件继续接收进度。已经发出的模型请求仍可能产生费用。普通 API 默认不启用此策略，MCP 任务也不受影响。
-
-- **多形态交互式 SVG 图表与 2× PNG 导出**：支持柱状图、折线图、饼图切换与 `原顺序 / 降序 / 升序` 排序（基于规范十进制精确比较），悬停查看精确数值，并支持一键导出 2× 高清图或下载沙箱审计 PNG。
-- **精确原值 / 万元视图切换**：金额列支持在精确原值与 `万元` 视图间切换（`BigInt` `HALF_UP` 精确四舍五入），点击已换算的金额单元格即可复制精确原值。
-- **离线零 Key + 可插拔实时 LLM**：在进程环境显式设置 `AGENT_LLM_ENABLED=false` 即可零 Key 启动且确保零 `.env` 读取；开启后可接入 DeepSeek、通义千问（DashScope）、OpenAI 或本地 Ollama，其中远程计费 API 内置单次/单日费用与调用次数预算熔断（本地回环端点默认按非计费运行；未内置价格的远程计费模型必须在 [`.env.example`](.env.example) 对应的 `.env` 中同时设置输入和输出单价）。
-
-![交互式图表与证据抽屉](assets/showcase/interactive-chart-evidence.png)
-
-### 4. 多步自主归因、轻量业务语义层与跨会话偏好记忆
-- **Phase 2 混合多步归因**：面向开放式“为什么/异常波动诊断”问题，自动编排多步已核验 DSL 查询（在获得人工授权时可混合调用沙箱 Python），输出每条结论均绑定精确核验步骤编号的归因报告。
-- **轻量本地语义层（Semantic Layer）**：支持按会话管理可复用的业务指标公式、默认筛选提示与推荐执行路径（`session_metrics`），并内置 `ecommerce_retail` 与 `saas_operations` 预设指标包；由零 LLM 确定性匹配器自动注入规划器、多步归因与代码生成，并在 `BasisCard.rag_sources` 中留痕 `semantic:<metric_id>`。
-- **透明可控的跨会话偏好记忆**：通过 `/api/preferences` 与工作台抽屉持久化默认金额尺度（精确/万元）、默认时间汇总粒度、是否优先排除退款单及自定义分析习惯，且在默认空配置下保持 0 额外 Token 开销。
-
-### 5. 扩展 Agent MCP 服务与可审计简报导出
-- **双轨 MCP 接入（Streamable HTTP + `stdio`）**：严格保留 RFC §7 默认 `/mcp` 只读三工具接口（`profile_dataset`、`run_dsl_metric`、`list_financial_metrics`），同时提供可选扩展的 7 工具 `/mcp/agent` 端点与独立 `stdio` 入口（`uv run python -m agent_app.api.mcp_stdio`），可直接接入 Claude Desktop / Cursor / Windsurf（新增 `list_session_metrics`、`run_verified_dsl`、带 HITL 安全锁的 `investigate_question` 与 `export_run_brief`）。
-- **零 LLM 可审计分析简报导出**：任意单轮核验报告或多步归因结果均可一键导出确定性 **Markdown** 或离线可打印、防 XSS 转义的 **HTML** 简报（`GET /api/runs/{run_id}/brief?format=markdown|html`），自带 SHA-256 校验指纹且零外部 CDN 依赖。
-
-### 6. Prompt Cache 全链路可观测与 Live-LLM 评测飞轮
-- **标准化遥测聚合**：端到端贯通提供商上报的 `cached_input_tokens` 至 SQLite `model_usage` 与 JSONL Trace，通过 `GET /api/observability/summary` 和增强版 `GET /api/runs/{run_id}/trace`（`metrics_summary`）输出完整运行指标。
-- **工作台「运行观测」面板**：直接在右侧抽屉查看当前会话或全局工作区的成功率、**Prompt Cache 命中率**、整体/单轮/归因 **P50 & P95 耗时**、Token 费用、路由与失败原因分布及最近运行明细。
-- **独立 Live-LLM 交互评测飞轮**：通过 `scripts/eval_interactive_agent.py` 对接真实大模型与锁定 Docker 沙箱，一键跑通 6 项核心交互与 MCP 能力用例并输出 JSON + Markdown Scorecard。
-
-![多步自主归因与运行观测遥测面板](assets/showcase/investigation-observability.png)
-
----
+[离线核对评测快照](reports/v2/README.md) · [历史 Tool Calling 对照](reports/LIVE-EVAL-REPORT.md) · [固定规划器回归规范](benchmark/EVAL-SPEC.md)
 
 ## 系统架构
 
 ```mermaid
-flowchart LR
-    UI["React 19 + Vite 工作台<br/>(导入预览 · 多图表 SVG · 语义/偏好 · 运行观测 · 简报导出)"]
-    MCP["外部 AI 客户端<br/>(Claude Desktop / Cursor 经 /mcp、/mcp/agent 或 stdio)"]
-    API["FastAPI + SSE 服务<br/>(会话运行时 · 预算熔断 · 观测聚合 · 简报导出)"]
-    ORCH["Tool Calling 编排器<br/>(单轮 LangGraph 状态机 + Phase 2 混合多步归因 + Agent Loop V2)"]
-    SEM["业务语义层与偏好记忆<br/>(会话指标口径 · 预设包 · 跨会话偏好)"]
-    LLM["OpenAI 兼容大模型<br/>(Tool Calling 规划 · 归因 · 沙箱代码生成 · 发布后解读)"]
-    DOCKER["SHA-256 锁定 Docker 沙箱 (agent-sandbox:m1)<br/>(network=none · 只读 rootfs · cap_drop=ALL · UID 10001)"]
-    VERIFIER["独立核验与两阶段发布器<br/>(Schema · 不变量 · 源表行键审计 · 不可变产物包)"]
-    STORE["SQLite + 内容寻址快照<br/>(不可变版本 · Cache 遥测账本 · 运行 Trace · 审计血缘)"]
-
-    UI <-->|"HTTP / SSE"| API
-    MCP <-->|"FastMCP HTTP / stdio"| API
-    API --> ORCH
-    SEM --> ORCH
-    ORCH -.->|"受预算保护的 Tool Calls"| LLM
-    ORCH -->|"DSL（含 date_trunc）/ 已授权 Python / 导入预览"| DOCKER
-    DOCKER --> VERIFIER
-    VERIFIER -->|"已核验的工具结果"| STORE
-    VERIFIER -->|"工具观测"| ORCH
-    ORCH -->|"V2 报告与步骤引用，可选模型审查"| STORE
-    STORE --> API
+flowchart TD
+    UI["React 工作台 · 上传与追问"] <-->|HTTP / SSE| API["FastAPI 会话运行时"]
+    DB[("SQLite · 数据版本与业务口径")] --> API
+    API --> LOOP["Agent Loop · 最多 7 轮决策、12 步计算"]
+    LOOP <-->|工具选择与结果| LLM["兼容 OpenAI 的模型"]
+    LOOP --> DSL["受限 DSL 汇总"]
+    LOOP -->|单次授权| PY["模型生成 Python"]
+    DSL --> BOX["断网 Docker · 限制资源"]
+    PY --> BOX
+    BOX --> CHECK["检查结果结构、计算约束与来源"]
+    CHECK -->|返回工具结果| LOOP
+    LOOP --> OUT["澄清或带步骤引用的报告"]
+    OUT --> API
 ```
 
----
+| 设计 | 关键取舍 |
+| --- | --- |
+| [工具调度](src/agent_app/v2/loop.py) | 独立只读查询去重、分批执行。需要前一步结果才能决定的查询留到下一轮。常用聚合走 DSL，生成 Python 需要单独授权。 |
+| [追问上下文](src/agent_app/v2/context.py) | 按大小保留同一数据快照下最近最多 6 轮连续问答。切表或版本变化就截断。旧表格可按列顺序压缩，最新一批结果与步骤编号保留。 |
+| [业务口径记忆](src/agent_app/semantic/business_rules.py) | 在「业务口径 → 偏好记忆」手动保存。单表追问按名称最多匹配 4 条。匹配文件名、工作表、字段结构、导入设置和手动指定的表 ID。工作区内可编辑、改绑或删除，旧报告保留。 |
+| [计算与引用](src/agent_app/interactive/investigator.py) | 用调用 ID 关联请求与结果，保留原步骤号。跨轮比较需要重新查对照值。核验计算步骤不能保证自然语言推断正确。 |
+| [财务数据](src/agent_app/dsl/validator.py) | 标识列可按文本锁定，保留前导零。时点分析按实际披露日限制可见信息，不能用报告期末替代披露日。 |
+| [执行边界](docker/sandbox/Dockerfile) | 表格解析与计算使用锁定镜像、非 root 用户、只读根文件系统和资源限额。开启远程模型后，问题、字段、命中的定义和工具结果可能发给模型服务商。 |
 
-## 评测与工程质量验证
+<details>
+<summary>查看导入、图表、Python 授权与运行观测截图</summary>
 
-### CI 自动执行的门禁
+![选择工作表、表头和导入设置](assets/showcase/import-preview-modal.png)
+![图表与对应证据](assets/showcase/interactive-chart-evidence.png)
+![Python 授权与执行状态](assets/showcase/offline-route-b-approval.png)
+![多步调查和运行指标](assets/showcase/investigation-observability.png)
 
-以下门禁均可本地复现，并已在 [GitHub Actions CI](.github/workflows/ci.yml) 中每次自动执行：
-
-| 验证维度 | 覆盖范围 | 实测结果 |
-| :--- | :--- | :--- |
-| **离线单元测试** | `tests/unit/`（DSL 与 `date_trunc`、表格解析、时点防前视披露日绑定、业务语义层、上下文与偏好记忆、简报导出、观测遥测、核验器、沙箱策略、API、RAG、MCP、Tool Calling 与预算隔离） | 共 1,526 项 · `pytest tests/unit` |
-| **24 题基准评测 (`eval-m3` 离线)** | 固定确定性规划器（`M3FixturePlanner`）的离线回归基准（20,120 行零售订单、企业财务、日度净值，L1–L4，含 `21 题 verified_dsl` + `3 题规划期边界判断`） | **24 / 24 通过（100%）** |
-| **幻觉率指标（离线）** | 离线固定规划器 `eval-m3` 的任务级与声明级数值幻觉率 | **0.0% / 0.0%** |
-| **Docker 沙箱安全与 Route B 集成** | 真实容器验证（`test_docker_profile.py`、`test_docker_sandbox_smoke.py`、`test_m3_route_b_docker.py`）：非 root `10001:10001`、断网、只读 rootfs、`cap_drop=ALL`、限额与崩溃回收 | **19 / 19 全部通过** |
-| **离线密钥零读取隔离** | 进程环境显式设 `AGENT_LLM_ENABLED=false` 时监控仓库 `.env` 打开尝试（含 Chroma 与 FastMCP 启动） | **0 次 `.env` 打开** |
-| **前端单测与构建** | `npm test`（18 项单测）+ `tsc -b && vite build`（严格 TypeScript 类型检查与生产打包） | **18 / 18 通过（0 错误）** |
-
-### 真实模型评测（在 CI 之外运行）
-
-[V2 两批首测](reports/V2-EVALUATION.md)分别记录完整交付和可选审查的效果。运行 `python reports/v2/verify.py` 可核对已保存的评分与关键计算。以下历史评测使用不同的任务和判分规则。
-
-1. **Live-LLM 交互评测飞轮（`scripts/eval_interactive_agent.py`，`deepseek-flash` + 锁定 Docker 沙箱）**：
-   - **通过率**：**`6 / 6（100.0%）`**，端到端实测覆盖原生 `date_trunc` 月度趋势、业务语义层联动授权沙箱 Python（`sandbox_audited`）、跨会话偏好记忆、多步自主归因（HITL 拦截未授权 Python）、可审计 MD/HTML 简报导出与 `/mcp/agent` 工具链。
-   - **实测遥测**：**Prompt Cache 命中率 58.1%**（`39,168 / 67,444` 输入 Token），**P50 0.64s / P95 10.98s**，共 21 次调用，总计 **`$0.0299`**（[详细 Scorecard](reports/LIVE-EVAL-REPORT.md#102-live-interactive-agent-eval-flywheel-scriptseval_interactive_agentpy)）。
-2. **24 题商业/财务基准评测（`eval-m3`，`api.deepseek.com` 控制变量 A/B 实测）**：
-   - 重跑 24 题直接定位并修复了 Tool Calling 初期的 **3 个真实线上级 Bug**（提交 `eca3ad7`），使 `deepseek-flash` 单轮 Pass@1 从 **`6 / 24（25.0%）`** 提升至 **`10 / 24（41.7%）`**——显著高于同模型 JSON Mode 对照组 **`7 / 24（29.2%）`**（**+12.5 个百分点**，Prompt Cache 命中率 **77.1%**，调用更少）。
-   - 开启 `deepseek-flash` 深度思考（`AGENT_LLM_DISABLE_THINKING=false`、`max_output_tokens=8192`）进一步达到 **`11 / 24（45.8%）`**（**L1 6/6 全清**、首次零重试过 `L3-05`，Prompt Cache 命中率 **78.5%**）。完整 5 组对比（含 `deepseek-v4-pro` 对比与早期三轮配对实验）见 [reports/LIVE-EVAL-REPORT.md](reports/LIVE-EVAL-REPORT.md#10-post-upgrade-live-evaluations-native-tool-calling-ab--interactive-agent-flywheel-2026-12-06)。
-
-仓库内的架构与评测报告文档：
-- [真实 Live LLM 评测报告](reports/LIVE-EVAL-REPORT.md) — Tool Calling 5 组 A/B 对照（`flash` vs `v4-pro`、深度思考消融、Prompt Cache 遥测）、6 题 Live 交互评测 Scorecard 及历史配对实验
-- [开源架构调研对比](01-oss-architecture-benchmark.md) — 工程立项前的架构对标分析
-- [早期设计 RFC](02-my-agent-rfc.md) — 威胁模型、执行边界、核验协议与 MCP 规范
-- [基准评测规范](benchmark/EVAL-SPEC.md) — 24 题评分标准与幻觉定义
-
----
+</details>
 
 ## 快速开始
 
 ### 环境要求
 - **Python 3.11+** 与 [`uv`](https://docs.astral.sh/uv/)
-- **Node.js 20+**（前端工作台；本地运行 `npm test` 前端单测需 **Node.js 22.6+**）
+- **Node.js 22.6+**（工作台和前端单测）
 - **Docker Desktop**（Linux 容器模式）
 
 ### 1. 克隆仓库并安装依赖
@@ -221,7 +129,7 @@ $json = "{`"image`": `"agent-sandbox:m1`", `"image_id`": `"$id`"}"
 [System.IO.File]::WriteAllText((Resolve-Path docker/sandbox/image-lock.json), $json, [System.Text.UTF8Encoding]::new($false))
 ```
 
-### 3. 零 Key 离线模式启动（开箱体验）
+### 3. 离线启动，无需密钥
 在进程环境显式关闭实时 LLM 并启动后端（终端 1）：
 ```bash
 # macOS / Linux / Git Bash
@@ -246,7 +154,7 @@ AGENT_LLM_ENABLED=true
 AGENT_LLM_BASE_URL=https://api.deepseek.com/v1
 AGENT_LLM_API_KEY=your-api-key
 AGENT_LLM_MODEL=deepseek-flash
-AGENT_LLM_NARRATE=true
+AGENT_LLM_USE_TOOL_CALLING=true
 ```
 如果在同一个 PowerShell 终端里执行过第 3 步，重启后端前请先清除进程环境变量：
 ```powershell
@@ -255,7 +163,22 @@ uv run python -m agent_app.cli serve --host 127.0.0.1 --port 8000
 ```
 > `.env` 已被 `.gitignore` 忽略。在**进程环境**显式设置 `AGENT_LLM_ENABLED=false` 时程序会直接跳过 `.env`（0 次文件打开）；若仅在 `.env` 文件内写入 `AGENT_LLM_ENABLED=false`，程序仍会先读取 `.env` 以检查该开关，随后保持离线模式运行。
 
-### 5. 运行测试、MCP stdio 与基准评测
+开启模型后，在工作台勾选「Agent Loop」。普通离线模式可以打开内置讲座回放，无法生成新的模型决策。若要复现首页案例，请按[订单示例](reports/V2.1-MEMORY.md)保存口径并提问。
+
+## 验证与开发
+
+[CI](.github/workflows/ci.yml) 覆盖离线单测、模型关闭时的配置隔离、前端测试与构建、Docker 集成和 24 题固定规划器回归。固定规划器检查执行链路，真实模型的表现见[独立评测](reports/V2-EVALUATION.md)。
+
+```bash
+uv run python reports/v2/verify.py
+cd frontend
+npm test
+npm run build
+```
+
+<details>
+<summary>后端测试、Docker 基准与 MCP 服务命令</summary>
+
 ```bash
 # 离线单元测试（无需启动 Docker）
 AGENT_LLM_ENABLED=false uv run pytest tests/unit/ -q
@@ -266,9 +189,6 @@ uv run pytest tests/integration/test_docker_profile.py tests/integration/test_do
 # 运行 24 题 M3 Docker 基准评测（离线固定规划器回归）
 uv run python -m agent_app.cli eval-m3 --output-dir tmp/eval-m3-run
 
-# 运行 Live-LLM 交互评测飞轮（需配置 .env 且 AGENT_LLM_ENABLED=true）
-uv run python scripts/eval_interactive_agent.py
-
 # 启动独立 MCP stdio 服务（可接入 Claude Desktop / Cursor / Windsurf）
 uv run python -m agent_app.api.mcp_stdio
 
@@ -276,9 +196,10 @@ uv run python -m agent_app.api.mcp_stdio
 uv run python -m agent_app.cli serve --host 127.0.0.1 --port 8000 --enable-extended-mcp
 ```
 
----
+</details>
 
-## 目录结构
+<details>
+<summary>仓库结构与运行约束</summary>
 
 ```text
 .
@@ -319,8 +240,6 @@ uv run python -m agent_app.cli serve --host 127.0.0.1 --port 8000 --enable-exten
 3. **不可变版本与 Route A 确定性回放**：在默认 `auto_profile=true` 下，数据集选项更新须先通过沙箱画像验证再原子发布 `v+1`，历史报告严格绑定原始快照与 `v2` 画像版本；Route A 支持确定性计划重放，Route B 重跑会重新生成沙箱脚本以核验可复现性并维持 `sandbox_audited` 级别。
 4. **严格发布边界**：`SYNTHESIZE` 阶段零模型调用，任何候选表格或图表未通过独立核验均不得对外发布。
 
----
+</details>
 
-## 开源协议
-
-基于 [MIT License](LICENSE) 开源。
+[架构调研](01-oss-architecture-benchmark.md) · [早期设计 RFC](02-my-agent-rfc.md) · [MIT 许可证](LICENSE)

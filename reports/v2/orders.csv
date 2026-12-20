@@ -1,0 +1,7 @@
+order_id,region,amount_cny,is_refunded
+a,东,12,0
+a,东,8,0
+b,东,0,0
+c,东,7,1
+d,西,40,0
+e,西,11,1
