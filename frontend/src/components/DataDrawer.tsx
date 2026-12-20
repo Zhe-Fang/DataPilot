@@ -283,11 +283,15 @@ export default function DataDrawer({
               )}
 
               <div className="dp-hint-box">
-                {llmInfo?.enabled
-                  ? llmInfo.narrate
-                    ? `已启用实时 LLM（${llmInfo.model ?? 'OpenAI 兼容'}）：规划与代码生成仅向模型发送表结构元数据，原始表格数据始终留在本地沙箱；开启 AI 解读后，结果发布时会将已验核结论、指标、口径卡及结果表/图前 20 条预览发送给模型生成总结。`
-                    : `已启用实时 LLM（${llmInfo.model ?? 'OpenAI 兼容'}，AI 解读已关闭）：仅向模型发送表结构元数据，原始表格数据与结果明细均留在本地沙箱。`
-                  : '提示：自定义上传表格均可在隔离 Docker 沙箱内完成结构探查；离线演示模式内置支持示例场景问答，如需自由问答可在本地 .env 开启 AGENT_LLM_ENABLED=true。'}
+                {llmInfo?.enabled ? (
+                  <>
+                    已启用实时 LLM（{llmInfo.model ?? 'OpenAI 兼容'}）。模型会收到问题、表结构和相关分析上下文。
+                    Agent Loop 还会发送命中的业务口径和工具结果，可能包含表中取值。
+                    {llmInfo.narrate
+                      ? 'AI 解读会使用已验核结论、指标、口径卡及结果表或图的前 20 条预览生成总结。'
+                      : 'AI 解读已关闭。'}
+                  </>
+                ) : '自定义上传表格可在隔离 Docker 沙箱内探查结构。离线模式支持示例场景问答，如需自由问答可在本地 .env 开启 AGENT_LLM_ENABLED=true。'}
               </div>
             </>
           ) : (

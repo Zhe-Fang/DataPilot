@@ -29,7 +29,8 @@ from agent_app.semantic import (
     WorkspacePreferencesInput,
     list_preset_packs,
 )
-from agent_app.storage.db import RunStore
+from agent_app.semantic.business_rules import BoundRule, RuleText, rule_key, rule_scope
+from agent_app.storage.db import BusinessRuleConflict, RunStore
 from agent_app.storage.intake import ingest_dataset, prepare_dataset_options, register_dataset_options
 from agent_app.synthesize.brief import BriefFormat, render_run_brief
 
@@ -159,6 +160,14 @@ def _thread_id(session: Row, requested: str | None, store: RunStore) -> str:
     return session["thread_id"] if requested is None else _owned_thread(store, requested, session["session_id"])["thread_id"]
 
 
+def _cached_profile(store: RunStore, row: Row) -> ProfileOut | None:
+    cached = store.get_cached_profile(
+        row["sha256"], sheet=row["sheet"], parser_profile_id=row["parser_profile_id"],
+        profile_version=profile_cache_version(int(row["header_row"] or 1), json.loads(row["text_columns_json"] or "[]")),
+    )
+    return ProfileOut.model_validate_json(cached) if cached is not None else None
+
+
 def _dataset_view(store: RunStore, row: Row) -> dict:
     view = {
         key: row[key] for key in (
@@ -169,13 +178,10 @@ def _dataset_view(store: RunStore, row: Row) -> dict:
     view["header_row"] = int(row["header_row"] or 1)
     view["text_columns"] = json.loads(row["text_columns_json"] or "[]")
     view["published_at_column"] = row["published_at_column"]
-    cached = store.get_cached_profile(
-        row["sha256"], sheet=row["sheet"], parser_profile_id=row["parser_profile_id"],
-        profile_version=profile_cache_version(view["header_row"], view["text_columns"]),
-    )
+    cached = _cached_profile(store, row)
     profile = None
     if cached is not None:
-        profile = ProfileOut.model_validate_json(cached).model_dump(mode="json")
+        profile = cached.model_dump(mode="json")
         profile["dataset_id"] = row["dataset_id"]
         for column in profile["columns"]:
             column["dataset_id"] = row["dataset_id"]
@@ -253,6 +259,64 @@ def get_preferences(runtime: Runtime):
 def update_preferences(body: WorkspacePreferencesInput, runtime: Runtime):
     saved = runtime.update_workspace_preferences(body)
     return {"preferences": saved.model_dump(mode="json")}
+
+
+def _rule_views(store: RunStore, session_id: str, rules: list[Row]) -> list[dict]:
+    if not rules:
+        return []
+    matches: dict[str, list[str]] = {}
+    for row in store.list_latest_datasets_for_session(session_id):
+        profile = _cached_profile(store, row)
+        if profile is not None:
+            matches.setdefault(rule_scope(row, profile), []).append(row["dataset_id"])
+    return [
+        {**{k: rule[k] for k in ("id", "name", "definition", "source_name", "sheet", "updated_at_utc")},
+         "matching_dataset_ids": matches.get(rule["scope_key"], [])}
+        for rule in rules
+    ]
+
+
+def _save_rule(store: RunStore, session_id: str, body: RuleText, rule_id: str | None = None):
+    binding = None
+    if isinstance(body, BoundRule):
+        row = store.get_dataset_for_session(session_id, body.dataset_id)
+        if row["version"] != body.version or row["sha256"] != body.sha256:
+            raise APIError(409, "STALE_DATASET", "数据表已更新，请刷新后重新确认口径")
+        profile = _cached_profile(store, row)
+        if profile is None:
+            raise APIError(409, "PROFILE_REQUIRED", "请先生成数据画像，再保存口径")
+        binding = (row, rule_scope(row, profile))
+    try:
+        saved = store.save_business_rule(
+            rule_id, name=body.name, name_key=rule_key(body.name), definition=body.definition, binding=binding,
+        )
+    except BusinessRuleConflict as exc:
+        raise APIError(409, "RULE_CONFLICT", str(exc)) from exc
+    return {"rule": _rule_views(store, session_id, [saved])[0]}
+
+
+@router.get("/sessions/{session_id}/business-rules")
+def business_rules(session_id: str, session: OwnedSession, runtime: Runtime):
+    return {"rules": _rule_views(runtime.store, session_id, runtime.store.list_business_rules())}
+
+
+@router.post("/sessions/{session_id}/business-rules", status_code=201)
+def create_business_rule(session_id: str, body: BoundRule, session: OwnedSession, runtime: Runtime):
+    return _save_rule(runtime.store, session_id, body)
+
+
+@router.put("/sessions/{session_id}/business-rules/{rule_id}")
+def edit_business_rule(
+    session_id: str, rule_id: IdStr, body: BoundRule | RuleText, session: OwnedSession, runtime: Runtime,
+):
+    return _save_rule(runtime.store, session_id, body, rule_id)
+
+
+@router.delete("/sessions/{session_id}/business-rules/{rule_id}")
+def forget_business_rule(session_id: str, rule_id: IdStr, session: OwnedSession, runtime: Runtime):
+    if not runtime.store.delete_business_rule(rule_id):
+        raise LookupError("业务口径不存在")
+    return {"deleted": True}
 
 
 @router.post("/sessions", status_code=201)

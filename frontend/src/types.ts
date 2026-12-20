@@ -299,6 +299,19 @@ export interface SemanticPresetPack {
   metrics: MetricDefinition[];
 }
 
+export interface BusinessRuleInput {
+  name: string;
+  definition: string;
+}
+
+export interface BusinessRule extends BusinessRuleInput {
+  id: string;
+  source_name: string;
+  sheet: string | null;
+  matching_dataset_ids: string[];
+  updated_at_utc: string;
+}
+
 export interface WorkspacePreferencesInput {
   default_unit_scale: 'raw' | 'wan';
   preferred_date_grain: 'auto' | 'day' | 'week' | 'month' | 'quarter';

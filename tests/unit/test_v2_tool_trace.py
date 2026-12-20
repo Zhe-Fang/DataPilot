@@ -10,6 +10,47 @@ from test_m4_step2_api import _events, _ok, _session, _submit, _upload, setup
 from test_v2_agent_api import _batch, _read, _run_batch, _workbench
 
 
+def test_category_lookup_preserves_distinct_spellings_and_target_filters(setup, monkeypatch):
+    data = (
+        "region,order_date,is_refunded,amount_cny\n"
+        "东,2025-10-01,0,90\n东区,2025-10-02,0,13\n"
+        "东区,2025-10-03,1,7\n东区,2025-11-01,0,25\n"
+    ).encode()
+    requests = []
+    filters = [
+        {"column_id": "c01", "operator": "eq", "value": "东区"},
+        {"column_id": "c02", "operator": "gte", "value": "2025-10-01"},
+        {"column_id": "c02", "operator": "lt", "value": "2025-11-01"},
+        {"column_id": "c03", "operator": "eq", "value": 0},
+    ]
+
+    def reply(request):
+        requests.append(json.loads(request.content)["messages"])
+        if len(requests) == 1:
+            return _tool_response(*_read(group_by="c01"), call_id="lookup")
+        if len(requests) == 2:
+            return _tool_response(*_read(column_id="c04", reducer="sum", filters=filters), call_id="total")
+        return _tool_response("conclude_investigation", {
+            "summary": "东区未退款金额为 13 元。",
+            "findings": [{"claim": "东区未退款金额为 13 元。", "evidence_steps": [2]}],
+        })
+
+    with TestClient(_workbench(setup, monkeypatch, reply, enabled=True)) as client:
+        _, headers = _session(client)
+        dataset = _ok(_upload(client, headers, data), 201)
+        run = _ok(_submit(client, headers, "2025 年 10 月东区未退款金额合计？",
+                          [dataset["dataset_id"]], agent_loop=True), 202)
+        assert _events(client, run["run_id"], headers)[-1]["status"] == "SUCCEEDED"
+        report = _ok(client.get(f"/api/runs/{run['run_id']}", headers=headers))["investigation"]
+
+    lookup, = [m for m in requests[1] if m["role"] == "tool"]
+    rows = json.loads(lookup["content"])["table"]["rows"]
+    assert {r["region"]: r["count"] for r in rows} == {"东": 1, "东区": 3}
+    assert [m["tool_call_id"] for m in requests[2] if m["role"] == "tool"] == ["lookup", "total"]
+    assert int(report["steps"][1]["metrics"][0]["value"]) == 13
+    assert report["findings"][0]["evidence_steps"] == [2]
+
+
 def test_rejected_count_is_not_the_successful_max_in_the_same_decision(setup, monkeypatch):
     bad = _read(filters=[{"column_id": "c06", "operator": "gte", "value": "100"}])
     requests, report = _run_batch(setup, monkeypatch, [

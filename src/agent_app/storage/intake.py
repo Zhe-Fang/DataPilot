@@ -156,6 +156,11 @@ def _normalize_import_options(header_row: int, text_columns: Sequence[str]) -> l
         raise IntakeError("INPUT_INVALID", str(exc)) from exc
 
 
+def default_dataset_id(checksum: str, sheet: str | None) -> str:
+    identity = checksum if sheet is None else sha256(f"{checksum}\x00{sheet}".encode("utf-8")).hexdigest()
+    return f"ds_{identity[:12]}"
+
+
 def ingest_dataset(
     source_path: str | Path,
     store: RunStore,
@@ -257,8 +262,7 @@ def _ingest_snapshot(
 
         checksum = digest.hexdigest()
         if dataset_id is None:
-            identity_hash = checksum if sheet is None else sha256(f"{checksum}\x00{sheet}".encode("utf-8")).hexdigest()
-            dataset_id = f"ds_{identity_hash[:12]}"
+            dataset_id = default_dataset_id(checksum, sheet)
         try:
             dataset = Dataset(
                 id=dataset_id,

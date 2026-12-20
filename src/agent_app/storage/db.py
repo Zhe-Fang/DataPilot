@@ -126,6 +126,18 @@ CREATE TABLE IF NOT EXISTS workspace_preferences (
     preferences_json TEXT NOT NULL,
     updated_at_utc TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS business_rules (
+    id TEXT PRIMARY KEY,
+    scope_key TEXT NOT NULL,
+    source_name TEXT NOT NULL,
+    sheet TEXT,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL,
+    definition TEXT NOT NULL,
+    updated_at_utc TEXT NOT NULL,
+    UNIQUE (scope_key, name_key)
+);
 """
 
 _MODEL_USAGE_TABLE = """
@@ -183,6 +195,10 @@ class InterruptConflictError(RuntimeError):
 
 class DatasetInUseError(RuntimeError):
     """An unfinished run or a concurrent update conflicts with the dataset change."""
+
+
+class BusinessRuleConflict(RuntimeError):
+    pass
 
 
 class SessionInUseError(RuntimeError):
@@ -985,6 +1001,7 @@ class RunStore:
 
     def create_guidance_run(
         self, run_id: str, *, session_id: str, thread_id: str, question: str, guidance: str,
+        input_refs_json: str | None = None,
     ) -> None:
         now = _utc_now()
         with self._connect() as connection:
@@ -992,10 +1009,11 @@ class RunStore:
                 """
                 INSERT INTO runs (
                     run_id, session_id, thread_id, question, status, outcome_kind, answer_json,
-                    attempt, created_at_utc, updated_at_utc, finished_at_utc
-                ) VALUES (?, ?, ?, ?, 'SUCCEEDED', 'guidance', ?, 1, ?, ?, ?)
+                    input_refs_json, attempt, created_at_utc, updated_at_utc, finished_at_utc
+                ) VALUES (?, ?, ?, ?, 'SUCCEEDED', 'guidance', ?, ?, 1, ?, ?, ?)
                 """,
-                (run_id, session_id, thread_id, question, json.dumps(guidance, ensure_ascii=False), now, now, now),
+                (run_id, session_id, thread_id, question, json.dumps(guidance, ensure_ascii=False),
+                 input_refs_json, now, now, now),
             )
             connection.execute(
                 """
@@ -1236,6 +1254,32 @@ class RunStore:
                 "SELECT * FROM runs WHERE session_id = ? ORDER BY created_at_utc DESC, run_id",
                 (session_id,),
             ).fetchall()
+
+    def list_recent_turn_runs(
+        self, session_id: str, current_run_id: str, *, dataset_ids: Sequence[str],
+        input_refs_json: str | None, limit: int,
+    ) -> list[sqlite3.Row]:
+        # V2 needs to see the boundary even when the intervening run used another
+        # dataset ID. Only the legacy planner filters candidates by ID.
+        ids = dataset_ids if input_refs_json is None else ()
+        placeholders = ",".join("?" for _ in ids)
+        scope = f"AND (dataset_id IS NULL OR dataset_id IN ({placeholders}))" if ids else ""
+        with self._connect() as connection:
+            runs = connection.execute(
+                f"""
+                SELECT * FROM runs
+                WHERE session_id = ? AND run_id <> ? AND status IN ('SUCCEEDED', 'FAILED')
+                    AND question <> '' {scope}
+                ORDER BY created_at_utc DESC, run_id LIMIT ?
+                """,
+                (session_id, current_run_id, *ids, limit),
+            ).fetchall()
+        if input_refs_json is not None:
+            for index, run in enumerate(runs):
+                if run["input_refs_json"] != input_refs_json:
+                    # A -> B -> A must not make the first A look like the previous turn.
+                    return runs[:index]
+        return runs
 
     def update_run_metadata(
         self, run_id: str, **metadata: Unpack[RunMetadata],
@@ -1718,6 +1762,59 @@ class RunStore:
                 (session_id, metric_id),
             )
             return cursor.rowcount > 0
+
+    def list_business_rules(self, scope_key: str | None = None) -> list[sqlite3.Row]:
+        query = "SELECT * FROM business_rules"
+        params = ()
+        if scope_key is not None:
+            query += " WHERE scope_key = ?"
+            params = (scope_key,)
+        with self._connect() as connection:
+            return connection.execute(query + " ORDER BY updated_at_utc DESC, id", params).fetchall()
+
+    def save_business_rule(
+        self, rule_id: str | None, *, name: str, name_key: str, definition: str,
+        binding: tuple[sqlite3.Row, str] | None,
+    ) -> sqlite3.Row:
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if rule_id is not None:
+                previous = connection.execute("SELECT * FROM business_rules WHERE id = ?", (rule_id,)).fetchone()
+                if previous is None:
+                    raise LookupError("业务口径不存在")
+            if binding is not None:
+                target, scope_key = binding
+                current = self._require_dataset(connection, target["session_id"], target["dataset_id"])
+                if current != target:
+                    raise BusinessRuleConflict("数据表已变更，请刷新后确认适用范围")
+                source_name, sheet = target["original_name"], target["sheet"]
+            elif rule_id is not None:
+                scope_key, source_name, sheet = previous["scope_key"], previous["source_name"], previous["sheet"]
+            else:
+                raise ValueError("请选择适用的数据表")
+
+            key = rule_id or f"rule_{uuid4().hex}"
+            if connection.execute(
+                "SELECT 1 FROM business_rules WHERE scope_key = ? AND name_key = ? AND id <> ?",
+                (scope_key, name_key, key),
+            ).fetchone():
+                raise BusinessRuleConflict("该表已有同名口径，请编辑已有口径或更换名称")
+            connection.execute(
+                """
+                INSERT INTO business_rules (id, scope_key, source_name, sheet, name, name_key, definition, updated_at_utc)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    scope_key = excluded.scope_key, source_name = excluded.source_name, sheet = excluded.sheet,
+                    name = excluded.name, name_key = excluded.name_key, definition = excluded.definition,
+                    updated_at_utc = excluded.updated_at_utc
+                """,
+                (key, scope_key, source_name, sheet, name, name_key, definition, _utc_now()),
+            )
+            return connection.execute("SELECT * FROM business_rules WHERE id = ?", (key,)).fetchone()
+
+    def delete_business_rule(self, rule_id: str) -> bool:
+        with self._connect() as connection:
+            return connection.execute("DELETE FROM business_rules WHERE id = ?", (rule_id,)).rowcount == 1
 
     def get_workspace_preferences(self, profile_key: str = "default") -> dict | None:
         with self._connect() as connection:

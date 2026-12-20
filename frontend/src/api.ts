@@ -1,5 +1,7 @@
 import type {
   ApiErrorPayload,
+  BusinessRule,
+  BusinessRuleInput,
   DatasetPreviewResponse,
   DatasetView,
   HealthStatus,
@@ -118,6 +120,32 @@ export function listSemanticPresets(): Promise<{ presets: SemanticPresetPack[] }
 
 export function getWorkspacePreferences(): Promise<{ preferences: WorkspacePreferences }> {
   return requestJson('/api/preferences');
+}
+
+function businessRulesPath(sessionId: string, id?: string): string {
+  const path = `/api/sessions/${encodeURIComponent(sessionId)}/business-rules`;
+  return id ? `${path}/${encodeURIComponent(id)}` : path;
+}
+
+export function listBusinessRules(sessionId: string): Promise<{ rules: BusinessRule[] }> {
+  return requestJson(businessRulesPath(sessionId), { sessionId });
+}
+
+export function saveBusinessRule(
+  sessionId: string,
+  { name, definition }: BusinessRuleInput,
+  { id, dataset }: { id: string; dataset?: DatasetView } | { id?: never; dataset: DatasetView },
+): Promise<{ rule: BusinessRule }> {
+  const scope = dataset && {
+    dataset_id: dataset.dataset_id, version: dataset.version, sha256: dataset.sha256,
+  };
+  return requestJson(businessRulesPath(sessionId, id), {
+    method: id ? 'PUT' : 'POST', sessionId, body: { name, definition, ...scope },
+  });
+}
+
+export function deleteBusinessRule(sessionId: string, id: string): Promise<{ deleted: boolean }> {
+  return requestJson(businessRulesPath(sessionId, id), { method: 'DELETE', sessionId });
 }
 
 export function updateWorkspacePreferences(

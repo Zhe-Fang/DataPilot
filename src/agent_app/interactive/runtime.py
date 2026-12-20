@@ -10,7 +10,6 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import partial
-from itertools import islice
 from pathlib import Path
 from queue import SimpleQueue
 from threading import Condition, Event, Lock, Thread, Timer, get_ident
@@ -64,6 +63,11 @@ from .schemas import (
 
 
 STREAM_GRACE_SEC = 30.0
+
+
+def _input_refs_json(pointers: Sequence[DatasetPointer]) -> str:
+    # Keep the V2 encoding stable. History matches this ordered snapshot exactly.
+    return json.dumps([pointer.model_dump(mode="json") for pointer in pointers])
 
 
 class ExecutionSlotBusyError(RuntimeError):
@@ -768,6 +772,7 @@ class InteractiveRuntime:
             run_id = f"run_{uuid4().hex}"
             self.store.create_guidance_run(
                 run_id, session_id=session_id, thread_id=thread_id, question=question, guidance=reply,
+                input_refs_json=_input_refs_json([self._pointer(r) for r in records]) if records else None,
             )
         future: Future[RunResult] = Future()
         future.set_result(reply)
@@ -1169,29 +1174,21 @@ class InteractiveRuntime:
     def _load_recent_turns(
         self, session_id: str, current_run_id: str, records: Sequence[DatasetRecord], *, agent_loop: bool = False,
     ) -> list[TurnMemory]:
-        active_dataset_ids = {record.dataset_id for record in records}
-        runs = list(islice((
-            run for run in self.store.list_runs_for_session(session_id)
-            if run["run_id"] != current_run_id
-            and run["status"] in {"SUCCEEDED", "FAILED"}
-            and run["question"]
-            and (run["dataset_id"] is None or not active_dataset_ids or run["dataset_id"] in active_dataset_ids)
-        ), 6))
+        if agent_loop and not records:
+            return []
+        runs = self.store.list_recent_turn_runs(
+            session_id, current_run_id, dataset_ids=[r.dataset_id for r in records], limit=6,
+            input_refs_json=_input_refs_json([self._pointer(r) for r in records]) if agent_loop else None,
+        )
         current = {(record.dataset_id, record.version): record.dataset for record in records}
-        expected_refs = [self._pointer(r).model_dump(mode="json") for r in records] if agent_loop else []
         label_cache: dict[tuple[str, int], dict[str, str]] = {}
         turns = []
         for run in reversed(runs):
             question = run["question"][:256]
+            if agent_loop and len(run["question"]) > 256:
+                # A correction often follows a long preamble. Mark the missing middle.
+                question = question[:120] + "…[省略]…" + run["question"][-128:]
             kind = run["outcome_kind"]
-            # A loop clarification is stored as guidance but still belongs to its input snapshot.
-            if agent_loop and (kind == "investigation" or run["input_refs_json"] is not None):
-                try:
-                    refs = json.loads(run["input_refs_json"] or "null")
-                except (TypeError, ValueError):
-                    continue
-                if not expected_refs or refs != expected_refs:
-                    continue
             if run["status"] == "FAILED":
                 code = run["error_code"] or "unknown"
                 turns.append(TurnMemory(question=question, status="failed", summary=f"failed({code})"))
@@ -1487,7 +1484,7 @@ class InteractiveRuntime:
             prompt = outcome.question_for_user
             self.store.update_run_metadata(
                 job.run_id, outcome_kind="guidance", answer_json=json.dumps(prompt, ensure_ascii=False),
-                input_refs_json=json.dumps([pointer.model_dump(mode="json") for pointer in pointers]),
+                input_refs_json=_input_refs_json(pointers),
             )
             self.store.finish_run(job.run_id, "SUCCEEDED")
             self._emit(job.run_id, "terminal", "INVESTIGATE", "SUCCEEDED", {
@@ -1504,7 +1501,7 @@ class InteractiveRuntime:
             self.store.update_run_metadata(
                 job.run_id, route="investigation", outcome_kind="failure",
                 failure_stage=outcome.failure_stage,
-                input_refs_json=json.dumps([pointer.model_dump(mode="json") for pointer in pointers]),
+                input_refs_json=_input_refs_json(pointers),
             )
             self.store.finish_run(job.run_id, status, code, hint)
             self._emit(job.run_id, "terminal", "INVESTIGATE", status, {
@@ -1536,7 +1533,7 @@ class InteractiveRuntime:
             verification_level=outcome.report.verification_level,
             outcome_kind="investigation",
             answer_json=outcome.report.model_dump_json(),
-            input_refs_json=json.dumps([pointer.model_dump(mode="json") for pointer in pointers]),
+            input_refs_json=_input_refs_json(pointers),
             rag_sources_json=inv_rag_sources_json,
         )
         self.store.finish_run(job.run_id, "SUCCEEDED")
@@ -1666,11 +1663,13 @@ class InteractiveRuntime:
                     )
                     if self._context_arg == "turn_context" else summary.model_copy(deep=True)
                 )}
+            input_refs_json = _input_refs_json(pointers)
             outcome = run_m1_graph(
                 executor=_RunExecutor(self.executor, job), store=self.store, image_id=self.image_id, planner=planner,
                 session_id=job.session_id, question=question, dataset_records=records, published_root=self.published_root,
                 logs_root=self.logs_root, inputs_root=self.inputs_root, run_id=job.run_id,
                 _interactive_drive=drive, _planner_context=context, _stage_event=self._stage_event,
+                _interactive_input_refs_json=input_refs_json,
                 _seal=lambda: self._seal(job), **graph_options,
             )
         finally:
@@ -1763,8 +1762,7 @@ class InteractiveRuntime:
                 job.run_id, route=route, verification_level=verification_level, outcome_kind=kind,
                 answer_json=outcome.answer.model_dump_json() if outcome.answer is not None else None,
                 trace_path=outcome.trace_path, rag_sources_json=rag_sources_json,
-                input_refs_json=json.dumps([pointer.model_dump(mode="json") for pointer in pointers])
-                if status == "FAILED" else None,
+                input_refs_json=input_refs_json,
                 failure_stage=outcome.failure_stage,
             )
         if status == "PAUSED":

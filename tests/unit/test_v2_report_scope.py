@@ -37,6 +37,68 @@ def test_direct_answer_never_invents_followups_or_loses_required_limits(followup
     assert report.summary_source == "direct" and not report.recommendations and not report.hypotheses
 
 
+def test_numeric_filter_values_are_bound_to_the_executed_predicate_only():
+    profile = ProfileOut.model_validate({
+        "profile_id": "prof_1", "dataset_id": "fees", "row_count": 6, "issue_codes": [],
+        "columns": [dict(id="c02", label="is_refunded", kind="integer", dataset_id="fees",
+                         nullable=False, null_count=0, parse_errors=0)],
+    })
+    step = _step(1, measure=_measure(filters=[Filter(column_id="c02", operator="eq", value=0)]))
+    step.row_count = 4
+    step.basis_text = "筛选：is_refunded = 0；分组：全表汇总"
+
+    def report(text):
+        return _direct_conclusion(
+            "计算青禾值", {"summary": text}, [step], model_alias=None, total_elapsed_ms=0,
+            profiles={"fees": profile},
+        )
+
+    summary = "青禾值（is_refunded = 0 的记录）合计 10 元，共 4 条记录。"
+    assert report(summary).summary == summary
+    for wrong in ("is_refunded = 1", "other_is_refunded = 0", "is_refunded > 0", "is_refunded = 0.5"):
+        assert report(summary.replace("is_refunded = 0", wrong)).summary_source == "fallback"
+    assert report(summary.replace("10 元", "0 元")).summary_source == "fallback"
+
+
+@pytest.mark.parametrize("recomputed, cite_baseline", [(False, False), (True, False), (True, True)])
+def test_previous_amount_needs_current_evidence_even_with_an_extra_count(recomputed, cite_baseline):
+    previous = _step(2, measure=_measure(filters=[
+        Filter(column_id="c02", operator="eq", value="东"),
+        Filter(column_id="c04", operator="eq", value=0),
+    ]))
+    previous.basis_text = 'region = "东", is_refunded = 0'
+    current = _step(1, measure=_measure())
+    current.basis_text = 'region = "东"'
+    current.metrics[0]["value"] = 27
+    current.row_count = 20
+    count = _step(3, measure=_measure(reducer="count", output="count", column_id=None),
+                  name="count", unit="count")
+    count.metrics[0]["value"] = 20  # Same digits as the old amount, different unit.
+    steps = [current, count]
+    if recomputed:
+        steps.append(previous.model_copy(update={"step_index": 4}))
+    answer = "东区合计 27 元，共 20 条记录。"
+    change = "此前排除退款为 20 元，相差 7 元。"
+    draft = {"summary": answer + change, "findings": [
+        {"claim": answer, "evidence_steps": [1, 3]},
+        {"claim": change, "evidence_steps": [1, 4] if cite_baseline else [1, 3]},
+    ]}
+    report = _direct_conclusion("这次包含退款", draft, steps, prior_scalar=previous,
+                                model_alias=None, total_elapsed_ms=1)
+    assert report.summary == (answer + change if recomputed else answer)
+    assert [f.claim for f in report.findings] == ([answer, change] if cite_baseline else [answer])
+    assert report.findings[0].evidence_steps == [1, 3]
+    if not recomputed:
+        assert len(report.caveats) == 1 and "上轮参考" in report.caveats[0]
+        single = _direct_conclusion("这次包含退款", {"summary": answer + change}, [current],
+                                    prior_scalar=previous, model_alias=None, total_elapsed_ms=1)
+        assert single.summary == answer
+    elif not cite_baseline:
+        assert "未引用" in report.caveats[0] and "未复算" not in report.caveats[0]
+    else:
+        assert not report.caveats
+
+
 def _report(text, end="2024-03-01", upper="lt"):
     measure = _measure(filters=[
         Filter(column_id="c02", operator="gte", value="2024-02-01"),

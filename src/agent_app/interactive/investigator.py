@@ -73,13 +73,15 @@ from agent_app.schemas import (
     ProfileOut,
     PythonIntent,
 )
+from agent_app.semantic.business_rules import matching_rules, rule_scope
 from agent_app.storage.db import RunStore
 from agent_app.storage.intake import DatasetRecord
 from agent_app.synthesize.templates import _render_filter
 from agent_app.v2 import MAX_STEPS as LOOP_MAX_STEPS
+from agent_app.v2.context import encode_observations, recent_messages
 from agent_app.v2.delivery import contains_protocol
 from agent_app.v2.evidence import build_facts, cited_parts, reconcile_facts
-from agent_app.v2.loop import MAX_DECISIONS, SYSTEM as LOOP_SYSTEM, AgentLoop
+from agent_app.v2.loop import MAX_DECISIONS, NO_RULE_GUIDE, PREFERENCE_GUIDE, RULE_GUIDE, SYSTEM as LOOP_SYSTEM, AgentLoop
 from agent_app.v2.python_tool import source_column_labels
 from agent_app.v2.review import OUTPUT_LIMITS, ReviewPhase, review_report
 from agent_app.verify.verifier import VerificationError, audit_dsl_result, verify_and_publish_python
@@ -1166,6 +1168,62 @@ def _ground_conclusion(
     )
 
 
+def _mask_scalar_equalities(
+    text: str, step: InvestigationStepResult, labels: Mapping[str, str],
+) -> str | None:
+    """A verified numeric filter literal is local to its predicate, never a result."""
+    measure = step.measure
+    if not measure or step.status != "completed":
+        return text
+    for predicate in measure.filters or ():
+        if predicate.operator != "eq" or type(predicate.value) not in (int, float):
+            continue
+        label = labels.get(f"{measure.dataset_id}.{predicate.column_id}")
+        if not label:
+            continue
+        pattern = re.compile(
+            rf"(?<![A-Za-z0-9_.]){re.escape(label)}\s*=\s*([+-]?[0-9]+(?:\.[0-9]+)?)(?![A-Za-z0-9_.%％])"
+        )
+        if any(_to_decimal(m[1]) != _to_decimal(predicate.value) for m in pattern.finditer(text)):
+            return None
+        text = pattern.sub(" ", text)
+    return text
+
+
+def _uncited_previous_value(
+    text: str, previous: InvestigationStepResult | None,
+    steps: Sequence[InvestigationStepResult], *, question: str,
+    cited: Sequence[InvestigationStepResult] | None = None,
+) -> str | None:
+    """Check just the previous scalar against the evidence available to this claim."""
+    if not previous or not previous.measure or len(previous.metrics) != 1:
+        return None
+    note = _prior_context_note(previous, steps, text)
+    if not note:
+        return None
+    # A label, a date or an independently supported number may look like the old result.
+    evidence = steps if cited is None else cited
+    working = _mask_grounded_context_labels(text, question=question, steps=evidence)
+    value = _to_decimal(previous.metrics[0].get("value"))
+    matches = [m for m in _NUMBER_TOKEN_RE.finditer(working) if not m[2] and _to_decimal(m[1]) == value]
+    if not matches:
+        return None
+    # An equal row count or step ID is not monetary evidence.
+    unit = previous.metrics[0].get("unit")
+    if unit in ("CNY", "RMB") and any(working[m.end():].startswith(("元", "CNY", "RMB")) for m in matches):
+        for step in evidence:
+            if any(m.get("unit") == unit and _to_decimal(m.get("value")) == value for m in step.metrics):
+                return None
+            if any(step.table_units.get(k) == unit and _to_decimal(v) == value
+                   for row in step.table_rows for k, v in row.items()):
+                return None
+        return note
+    numbers, fractions = _collect_grounded_numbers(evidence, _compute_verified_comparisons(evidence))
+    if value in numbers or value in fractions:
+        return None
+    return note
+
+
 def _direct_conclusion(
     question: str,
     draft: dict[str, Any] | None,
@@ -1189,14 +1247,24 @@ def _direct_conclusion(
         if note.strip() and len(note) <= 300 and not contains_protocol(note)
     ))
 
-    # One scalar cannot establish a change against a previous turn or dataset version.
-    if summary and len(steps) == 1 and steps[0].measure and len(steps[0].metrics) == 1:
-        comparisons = _compute_verified_comparisons(steps)
+    # An extra count or exploratory query does not establish the previous amount.
+    single = len(steps) == 1 and steps[0].measure is not None and len(steps[0].metrics) == 1
+    if summary and (single or prior_scalar):
+        comparisons = _compute_verified_comparisons(steps) if single else None
+        labels = _col_labels_for_profiles(profiles or {}) if single else {}
         kept, omitted = [], []
         for sentence in re.split(r"(?<=[。！？!?])\s*", summary):
-            if sentence:
-                valid = _verify_investigation_text(sentence, question=question, steps=steps, comparisons=comparisons)
-                (kept if valid else omitted).append(sentence)
+            if not sentence:
+                continue
+            checked = _mask_scalar_equalities(sentence, steps[0], labels) if single else sentence
+            valid = checked is not None and not _uncited_previous_value(
+                checked, prior_scalar, steps, question=question,
+            )
+            if checked is not None and valid and comparisons is not None:
+                valid = _verify_investigation_text(
+                    checked, question=question, steps=steps, comparisons=comparisons,
+                )
+            (kept if valid else omitted).append(sentence)
         if omitted:
             summary = "".join(kept)
             limits.insert(0, _prior_context_note(prior_scalar, steps, "".join(omitted))
@@ -1211,7 +1279,7 @@ def _direct_conclusion(
 
     findings = []
     if summary:
-        valid_ids = {s.step_index for s in steps if s.status != "failed"}
+        by_id = {s.step_index: s for s in steps if s.status != "failed"}
         raw = data.get("findings")
         for item in raw[:8] if isinstance(raw, list) else []:
             if not isinstance(item, dict):
@@ -1219,7 +1287,17 @@ def _direct_conclusion(
             claim, refs = item.get("claim"), item.get("evidence_steps")
             if (isinstance(claim, str) and 0 < len(claim.strip()) <= 500 and "{{" not in claim and "}}" not in claim
                     and isinstance(refs, list) and 0 < len(refs) <= LOOP_MAX_STEPS
-                    and all(type(i) is int and i in valid_ids for i in refs)):
+                    and all(type(i) is int and i in by_id for i in refs)):
+                cited = [by_id[i] for i in dict.fromkeys(refs)]
+                note = _uncited_previous_value(claim, prior_scalar, steps, question=question, cited=cited)
+                if note:
+                    if len(cited) < len(by_id) and not _uncited_previous_value(
+                        claim, prior_scalar, steps, question=question,
+                    ):
+                        note = "已省略未引用对照步骤的跨轮比较。"
+                    if note not in limits:
+                        limits.insert(0, note)
+                    continue
                 findings.append(InvestigationFinding(claim=claim.strip(), evidence_steps=list(dict.fromkeys(refs))))
     else:
         # No automatic winner among exploratory steps. Tables remain available in full below.
@@ -1275,6 +1353,8 @@ def _step_observation(
         if step.line_chart:
             payload["line_chart"] = step.line_chart.model_dump()
             payload["table"]["preview_only"] = len(step.table_rows) > _MAX_PREVIEW_ROWS
+        if direct and step.row_count > len(payload["table"]["rows"]):
+            payload["table"]["preview_only"] = True
     if step.comparison_caveats:
         payload["comparison_caveats"] = step.comparison_caveats
     if direct and step.evidence:
@@ -1638,6 +1718,17 @@ def run_investigation(
     ]
     available_columns = project_columns_for_plan(all_profile_columns, question)
     multi_dataset = len(dataset_records) > 1
+    saved_rules = []
+    if agent_loop and len(dataset_records) == 1:
+        record = dataset_records[0]
+        row = store.get_dataset(session_id, record.dataset_id, record.version)
+        if row is not None and row["sha256"] == record.sha256:
+            scope = rule_scope(row, profiles[record.dataset_id])
+            saved_rules = matching_rules(question, store.list_business_rules(scope))
+            if saved_rules and len(available_columns) < len(all_profile_columns):
+                # A named rule may be the only place that mentions a required column.
+                hints = "\n".join(rule["definition"] for rule in saved_rules)
+                available_columns = project_columns_for_plan(all_profile_columns, f"{question}\n{hints}")
 
     datasets_meta = []
     for record in dataset_records:
@@ -1669,6 +1760,8 @@ def run_investigation(
     if effective_budget is None and llm_settings is not None:
         effective_budget = build_budget_config(llm_settings)
     loop = AgentLoop(profiles, python_capable) if agent_loop else None
+    # A prior answer may describe a rule that has since been removed or rebound.
+    show_rule_state = bool(loop and not multi_dataset and (saved_rules or recent_turns))
     if effective_budget is not None and not loop:
         # Multi-step investigation needs room for up to max_steps + synthesis + retries
         # (UTF-8 byte upper-bound estimation is ~3x larger than actual token count for Chinese tables).
@@ -1728,7 +1821,9 @@ def run_investigation(
             )
         request_body = {"messages": messages, "tools": tools, "tool_choice": tool_choice} if loop else messages
         serialized = json.dumps(request_body, ensure_ascii=False, separators=(",", ":"))
-        prompt = "agent_loop_v2_scoped" if loop else ("llm_investigate_v2" if use_tools else "llm_investigate_v1")
+        prompt = "agent_loop_v2_categories" if loop else ("llm_investigate_v2" if use_tools else "llm_investigate_v1")
+        if show_rule_state:
+            prompt = "agent_loop_v2_rules"
         max_output = llm_settings.max_output_tokens
         if review_phase:
             if _remaining_ms() <= 1000 or contains_secret(serialized, llm_settings.api_key or ""):
@@ -1817,6 +1912,10 @@ def run_investigation(
         raise LlmClientError("Exhausted compatibility retries for investigation model call")
 
     system_prompt = LOOP_SYSTEM if loop else _INVESTIGATOR_SYSTEM_PROMPT
+    if loop and user_preferences:
+        system_prompt += PREFERENCE_GUIDE
+    if show_rule_state:
+        system_prompt += RULE_GUIDE if saved_rules else NO_RULE_GUIDE
     if python_capable and not loop:
         system_prompt += _INVESTIGATOR_PYTHON_GUIDE
     history: list[_RecordedStep] = []
@@ -1833,9 +1932,12 @@ def run_investigation(
         force_conclude: bool = False,
     ) -> list[dict[str, Any]]:
         messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
-        for turn in recent_turns[-3:]:
-            messages.append({"role": "user", "content": turn.question})
-            messages.append({"role": "assistant", "content": turn.summary or turn.status})
+        if loop:
+            messages.extend(recent_messages(recent_turns))
+        else:
+            for turn in recent_turns[-3:]:
+                messages.append({"role": "user", "content": turn.question})
+                messages.append({"role": "assistant", "content": turn.summary or turn.status})
 
         executed_steps = [entry.result for entry in history]
         comparisons = _compute_verified_comparisons(executed_steps)
@@ -1851,6 +1953,8 @@ def run_investigation(
                 initial_state["available_columns"] = columns_meta
             if normalized_excerpts:
                 initial_state["business_definitions"] = list(normalized_excerpts)
+            if show_rule_state:
+                initial_state["saved_business_rules"] = saved_rules
             if user_preferences:
                 initial_state["user_preferences"] = dict(user_preferences)
             if python_capable and not loop:
@@ -1863,8 +1967,25 @@ def run_investigation(
                 # Keep the schema and settings ahead of the changing question.
                 initial_state["python_authorized"] = loop.allow_python
                 initial_state["max_decisions"] = MAX_DECISIONS
+                if recent_turns and (prior := recent_turns[-1].prior_scalar) and prior.measure:
+                    # Carry the actual filter scope, never the metric value. Omit oversized
+                    # predicates as a whole rather than presenting a partial filter as complete.
+                    initial_state["previous_scalar_scope"] = {
+                        "dataset_id": prior.measure.dataset_id,
+                        "measure": prior.measure.description,
+                        "basis": prior.basis_text if 0 < len(prior.basis_text) <= 320 else "口径不完整，沿用前请澄清",
+                    }
                 initial_state["question"] = initial_state.pop("question")
             messages.append({"role": "user", "content": json.dumps(initial_state, ensure_ascii=False, separators=(",", ":"))})
+            observations = [
+                _step_observation(entry.result, direct=bool(loop), decision=entry.decision) for entry in history
+            ]
+            # Comparisons span calls. V2 already sends them once in the decision state below.
+            if not loop and observations and comparisons.notes:
+                observations[-1]["verified_comparisons"] = list(comparisons.notes)
+            contents = encode_observations(observations) if loop else [
+                json.dumps(obs, ensure_ascii=False, separators=(",", ":")) for obs in observations
+            ]
             group_start: dict[str, Any] | None = None
             for idx, entry in enumerate(history):
                 assistant = format_assistant_tool_call_message(entry.call_id, entry.tool, entry.arguments)
@@ -1874,11 +1995,7 @@ def run_investigation(
                 else:
                     group_start = assistant
                     messages.append(assistant)
-                obs = _step_observation(entry.result, direct=bool(loop), decision=entry.decision)
-                if idx == len(history) - 1 and comparisons.notes:
-                    obs["verified_comparisons"] = list(comparisons.notes)
-                content = json.dumps(obs, ensure_ascii=False, separators=(",", ":"))
-                messages.append(format_tool_result_message(entry.call_id, content))
+                messages.append(format_tool_result_message(entry.call_id, contents[idx]))
             if loop or force_conclude or retry_feedback:
                 follow: dict[str, Any] = {
                     "step_index": step_index,

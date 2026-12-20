@@ -4,7 +4,8 @@ import test from 'node:test';
 import { lectureReplay } from '../src/lectureReplay.ts';
 
 import {
-  cancelRun, getRunDetail, replayRun, resumeClarification, submitRowFollowup, submitRun, subscribeRunEvents,
+  cancelRun, deleteBusinessRule, getRunDetail, listBusinessRules, replayRun, resumeClarification,
+  saveBusinessRule, submitRowFollowup, submitRun, subscribeRunEvents,
 } from '../src/api.ts';
 import {
   buildExportChartSvg,
@@ -495,6 +496,30 @@ test('deep review only applies to explicit Agent Loop composer requests', async 
   assert.deepEqual(agentLoopFlags('review', true, '你好！'), {});
   assert.deepEqual(agentLoopFlags('review', false, question.question), {});
   assert.deepEqual(agentLoopFlags('review', undefined, question.question), {});
+});
+
+test('business rules bind explicit dataset snapshots and retain scope on text edits', async (t) => {
+  const seen = [];
+  t.mock.method(globalThis, 'fetch', async (path, init) => {
+    seen.push([init.method, path, init.headers['X-Session-Id'], init.body && JSON.parse(init.body)]);
+    return Response.json({});
+  });
+  const path = '/api/sessions/demo/business-rules';
+  const input = { name: '平均费用', definition: '先按工单汇总，再计算均值' };
+  const scope = { dataset_id: 'orders', version: 1, sha256: 'a'.repeat(64) };
+  const dataset = { ...scope, original_name: 'orders.csv', cached_profile: { columns: [] } };
+  await listBusinessRules('demo');
+  await saveBusinessRule('demo', input, { dataset });
+  await saveBusinessRule('demo', input, { id: 'r1' });
+  await saveBusinessRule('demo', input, { id: 'r1', dataset: { ...dataset, version: 2 } });
+  await deleteBusinessRule('demo', 'r1');
+  assert.deepEqual(seen, [
+    ['GET', path, 'demo', undefined],
+    ['POST', path, 'demo', { ...input, ...scope }],
+    ['PUT', path + '/r1', 'demo', input],
+    ['PUT', path + '/r1', 'demo', { ...input, ...scope, version: 2 }],
+    ['DELETE', path + '/r1', 'demo', undefined],
+  ]);
 });
 
 test('only web run submissions opt into event stream lifetime', async (t) => {

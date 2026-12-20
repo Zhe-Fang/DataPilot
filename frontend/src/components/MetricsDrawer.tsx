@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Activity, BookOpen, Check, Plus, RefreshCw, SlidersHorizontal, Sparkles, Trash2, X } from 'lucide-react';
 import { getObservabilitySummary } from '../api';
+import BusinessRules from './BusinessRules';
 import type {
+  DatasetView,
   MetricDefinition,
   MetricDefinitionInput,
   ObservabilitySummary,
@@ -12,6 +14,8 @@ import type {
 
 interface MetricsDrawerProps {
   sessionId: string | null;
+  datasets: DatasetView[];
+  selectedDatasetIds: string[];
   metrics: MetricDefinition[];
   presets: SemanticPresetPack[];
   preferences: WorkspacePreferences;
@@ -54,6 +58,8 @@ function fmtPct(ratio: number | null): string {
 
 export default function MetricsDrawer({
   sessionId,
+  datasets,
+  selectedDatasetIds,
   metrics,
   presets,
   preferences,
@@ -194,9 +200,11 @@ export default function MetricsDrawer({
 
         <div style={{ padding: '0 18px 12px' }}>
           <p style={{ fontSize: 12, color: 'var(--dp-muted)', margin: '0 0 10px', lineHeight: 1.5 }}>
-            在这里定义的业务指标公式与筛选规则会自动注入规划器、多步归因与沙箱代码生成，并在结果审计卡片中留痕。
+            {tab === 'preferences'
+              ? '口径记忆按表复用，分析偏好适用于整个工作区。两者独立保存。'
+              : '在这里定义的业务指标公式与筛选规则会自动注入规划器、多步归因与沙箱代码生成，并在结果审计卡片中留痕。'}
           </p>
-          <div className="dp-segmented" style={{ width: '100%' }}>
+          <div className="dp-segmented dp-metrics-tabs" style={{ width: '100%' }}>
             <button
               type="button"
               className={`dp-seg-btn ${tab === 'metrics' ? 'is-active' : ''}`}
@@ -235,6 +243,16 @@ export default function MetricsDrawer({
         <div className="dp-drawer-body">
           {error && <div className="dp-banner is-error">{error}</div>}
           {formError && <div className="dp-banner is-error">{formError}</div>}
+
+          {tab === 'preferences' && (sessionId ? (
+            <BusinessRules
+              key={JSON.stringify([sessionId, datasets.map(d => [d.dataset_id, d.version, d.sha256, !!d.cached_profile])])}
+              sessionId={sessionId}
+              datasets={datasets}
+              selectedDatasetIds={selectedDatasetIds}
+              busy={busy || saving}
+            />
+          ) : <p className="dp-hint-box">新建或打开会话后可管理业务口径记忆。</p>)}
 
           {tab === 'metrics' ? (
             <>
@@ -538,7 +556,7 @@ export default function MetricsDrawer({
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--dp-muted)' }}>
                 <SlidersHorizontal size={13} />
-                <span>跨会话生效的显式分析偏好（所有筛选与口径仍在审计卡片中透明展示）</span>
+                <span>工作区分析偏好</span>
               </div>
 
               <label style={{ fontSize: 12.5, display: 'flex', flexDirection: 'column', gap: 5 }}>

@@ -258,6 +258,7 @@ def run_m1_graph(
     budget_config: BudgetConfig | None = None,
     budget_clock: Callable[[], datetime] | None = None,
     _interactive_drive: Callable[[dict, _State], _State] | None = None,
+    _interactive_input_refs_json: str | None = None,
     _planner_context: dict | None = None,
     _stage_event: Callable[[str, str, str, dict], None] | None = None,
     _seal: Callable[[], bool] | None = None,
@@ -490,6 +491,7 @@ def run_m1_graph(
             "verification_level": answer.published.verification_level if answer.published is not None else None,
             "outcome_kind": answer.outcome.status if isinstance(answer, BoundaryAnswer) else answer.status,
             "answer_json": answer.model_dump_json(),
+            "input_refs_json": _interactive_input_refs_json,
             "trace_path": trace.path,
             "rag_sources_json": json.dumps(delivered_rag_sources, ensure_ascii=False) if delivered_rag_sources else None,
         }
@@ -592,6 +594,7 @@ def run_m1_graph(
                     store.record_completed_decision_run(
                         run_id, session_id=session_id, dataset_id=overview_dataset.dataset_id,
                         dataset_version=overview_dataset.version, outcome_kind="guidance",
+                        input_refs_json=_interactive_input_refs_json,
                         answer_json=json.dumps(reply, ensure_ascii=False), trace_path=trace.path,
                     )
                     decision_recorded = True

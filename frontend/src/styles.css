@@ -2107,6 +2107,72 @@ textarea:disabled {
   gap: 16px;
 }
 
+.dp-metrics-tabs .dp-seg-btn {
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.dp-business-rules,
+.dp-rule-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.dp-business-rules {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--dp-hairline);
+}
+
+.dp-business-rules p,
+.dp-rule-card > span {
+  color: var(--dp-secondary);
+  font-size: 12px;
+}
+
+.dp-rule-card {
+  padding: 10px 12px;
+  border-radius: var(--dp-radius-control);
+  border: 1px solid var(--dp-hairline);
+  background: var(--dp-canvas);
+}
+
+.dp-rule-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.dp-rule-line > div {
+  flex-shrink: 0;
+}
+
+.dp-rule-card textarea {
+  min-height: 88px;
+  padding: 6px 10px;
+  resize: vertical;
+}
+
+.dp-rule-definition {
+  white-space: pre-wrap;
+}
+
+.dp-rule-confirm {
+  color: var(--dp-amber);
+}
+
+.dp-rule-remove {
+  color: var(--dp-red);
+}
+
+.dp-rule-card > .is-match {
+  color: var(--dp-green);
+}
+
 .dp-drawer-footer {
   padding: 14px 18px 16px;
   border-top: 1px solid var(--dp-subtle);
