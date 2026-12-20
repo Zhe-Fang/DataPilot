@@ -16,13 +16,15 @@
 
 ## “那只看东区呢？”
 
-用户把“青禾值”定义为**未退款订单的金额合计**。换个会话，上传新一期订单，全部地区合计 60 元。追问东区时，Agent 先查出表里用“东”表示东区，再沿用未退款条件，算出 **3 条明细，共 20 元**。点开步骤 2，可以直接核对这两个筛选条件。
+用户把“青禾值”定义为未退款订单的金额合计。换个会话，上传新一期订单，Agent 沿用这个口径，算出全部地区合计 **60 元**。接着，用户只问了一句“那只看东区呢？”
 
-[![工作台离线回放，查看已保存的口径、东区追问和汇总依据](assets/showcase/memory-replay.gif)](assets/showcase/memory-replay.mp4)
+第一次按“东区”筛选，**一行也没查到**。Agent 于是按地区分组，发现表里写的是“东”和“西”。它改用“东”重新查询，保留未退款条件，得到 **3 条明细，共 20 元**。点开步骤 3 就能核对两个筛选条件。
 
-[高清短片](assets/showcase/memory-replay.mp4) · [查看静态截图](assets/showcase/memory-steps.png) · [下载示例订单](reports/v2/orders.csv) · [原版完整演示，含 Excel 导入与 Python 授权](assets/showcase/demo-walkthrough.mp4)
+[![真实 Flash 追问实录，从空结果到查明地区取值并重新计算](assets/showcase/agent-live.gif)](assets/showcase/agent-live.mp4)
 
-<sub>上图用真实 Flash 请求留下的工具选择和回答，在 V2.1 工作台上离线回放。订单为合成数据，金额由本地程序重新计算。画面中的耗时只反映本次回放。</sub>
+**[完整实录 · 1 分 42 秒](assets/showcase/agent-live.mp4)** · [核对筛选条件](assets/showcase/live-memory.png) · [查看 Python 结果](assets/showcase/live-python.png) · [下载示例订单](reports/v2/orders.csv)
+
+<sub>动图以 1.5 倍速展示追问片段。完整视频保留原速，使用合成订单，现场调用 DeepSeek Flash。从 01:16 开始，可以看到业务词典检索、断网容器中的 Python 计算和独立审查。按订单汇总后，三笔金额分别为 0、20、40 元，线性插值得到 P90 为 36 元。</sub>
 
 ## 从一个数字查到原始证据
 
@@ -72,12 +74,26 @@ flowchart TD
 | [执行边界](docker/sandbox/Dockerfile) | 表格解析与计算使用锁定镜像、非 root 用户、只读根文件系统和资源限额。开启远程模型后，问题、字段、命中的定义和工具结果可能发给模型服务商。 |
 
 <details>
-<summary>查看导入、图表、Python 授权与运行观测截图</summary>
+<summary>展开查看本次实录截图和早期 Excel 演示</summary>
 
-![选择工作表、表头和导入设置](assets/showcase/import-preview-modal.png)
-![图表与对应证据](assets/showcase/interactive-chart-evidence.png)
-![Python 授权与执行状态](assets/showcase/offline-route-b-approval.png)
-![多步调查和运行指标](assets/showcase/investigation-observability.png)
+**导入旧表，保存口径。** 旧表首行金额为 112 元，新会话上传的表里改成了 12 元。
+
+![合成订单的首次导入预览](assets/showcase/live-import.png)
+
+**对照保存的口径检查步骤 3。** 求和结果上方能看到地区和退款状态两个条件。
+
+![右侧为保存的口径，左侧为东区汇总依据](assets/showcase/live-memory.png)
+
+**只为这一次提问授权 Python。** 同时开启业务词典和深度审查，展开计算步骤可核对三个结果。
+
+![单次 Python 授权与可选功能](assets/showcase/live-controls.png)
+![中位数、P90 和订单数](assets/showcase/live-python.png)
+
+**查看本次会话的用量。** 面板中的运行成功率统计任务是否执行完成，回答质量另见下方评测。
+
+![三次提交共调用 Flash 十一次](assets/showcase/live-metrics.png)
+
+[早期 Excel 完整演示](assets/showcase/demo-walkthrough.mp4) · [图表与对应证据](assets/showcase/interactive-chart-evidence.png)
 
 </details>
 

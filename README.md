@@ -16,13 +16,15 @@
 
 ## “What about the East region?”
 
-A user saves a metric called *Qinghe* (青禾值), defined as the **sum of non-refunded sales**. In a new session, the latest orders total CNY 60 under that definition. For the follow-up, the agent looks up the actual region labels, maps “East” to `东`, and keeps the refund filter. **Three rows total CNY 20.** Step 2 shows both filters.
+A user saves *Qinghe* (青禾值) as the sum of non-refunded sales. In a new session, the agent applies that definition to a fresh upload and gets **CNY 60**. Then the user asks about East.
 
-[![DataPilot workbench replay showing the saved metric, follow-up and calculation](assets/showcase/memory-replay.gif)](assets/showcase/memory-replay.mp4)
+The first query for `东区` matches **zero rows**. The agent groups the data by region, finds the labels `东` and `西`, and retries with `东` while keeping the refund filter. Step 3 shows **CNY 20 across three rows**.
 
-[HD clip](assets/showcase/memory-replay.mp4) · [Full-size screenshot](assets/showcase/memory-steps.png) · [Sample orders](reports/v2/orders.csv) · [Earlier walkthrough with Excel import and Python approval](assets/showcase/demo-walkthrough.mp4)
+[![Live Flash session showing how the agent recovers from an empty result](assets/showcase/agent-live.gif)](assets/showcase/agent-live.mp4)
 
-<sub>This V2.1 workbench replay uses recorded Flash tool choices and answers. The local executor recomputes the amounts on synthetic orders. Timings shown are for offline playback.</sub>
+**[Full recording · 1 min 42 s](assets/showcase/agent-live.mp4)** · [Inspect the filters](assets/showcase/live-memory.png) · [Python results](assets/showcase/live-python.png) · [Try the CSV](reports/v2/orders.csv)
+
+<sub>The GIF shows the follow-up at 1.5× speed. The real-time video uses DeepSeek Flash and synthetic orders. At 01:16 the agent retrieves business definitions, runs Python in a network-isolated container and submits its report for independent review. The three orders total CNY 0, 20 and 40 respectively, giving a 90th percentile of CNY 36 by linear interpolation.</sub>
 
 ## Trace a finding back to the data
 
@@ -72,12 +74,26 @@ flowchart TD
 | [Execution boundary](docker/sandbox/Dockerfile) | Parse tables and execute calculations in a pinned image with a non-root user, read-only root filesystem and resource limits. If you connect a remote model, questions, column metadata, matched definitions and tool outputs may reach that provider. |
 
 <details>
-<summary>More screenshots of import, charts, Python approval and run metrics</summary>
+<summary>Workbench screenshots and the earlier Excel walkthrough</summary>
 
-![Import options](assets/showcase/import-preview-modal.png)
-![Chart and evidence](assets/showcase/interactive-chart-evidence.png)
-![Python approval](assets/showcase/offline-route-b-approval.png)
-![Investigation and run metrics](assets/showcase/investigation-observability.png)
+**Import the first file and save a definition.** The first amount changes from 112 to 12 in the next session.
+
+![First version of the synthetic orders](assets/showcase/live-import.png)
+
+**Check step 3 against the saved definition.** Both filters appear above the sum.
+
+![Saved definition and the East region calculation](assets/showcase/live-memory.png)
+
+**Allow Python for one request.** This question combines dictionary retrieval, code execution and independent review.
+
+![One-time Python permission and optional features](assets/showcase/live-controls.png)
+![Median, P90 and order count](assets/showcase/live-python.png)
+
+**Inspect the session.** The dashboard counts completed runs. See the evaluation below for answer quality.
+
+![Three submissions and eleven Flash calls](assets/showcase/live-metrics.png)
+
+[Earlier Excel walkthrough](assets/showcase/demo-walkthrough.mp4) · [Chart and evidence](assets/showcase/interactive-chart-evidence.png)
 
 </details>
 
