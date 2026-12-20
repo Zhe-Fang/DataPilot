@@ -1089,10 +1089,34 @@ textarea:disabled {
 }
 
 .dp-inv-summary {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
   margin: 0;
   font-size: 14.2px;
   line-height: 1.65;
   color: var(--dp-secondary);
+}
+
+.dp-inv-summary p {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.dp-inv-summary > * + * {
+  margin-top: 10px;
+}
+
+.dp-inv-summary .dp-table {
+  background: var(--dp-surface);
+}
+
+.dp-inv-summary .dp-table tbody tr {
+  height: 32px;
+}
+
+.dp-inv-summary .dp-table :is(th, td) {
+  padding: 5px 12px;
 }
 
 .dp-inv-section {

@@ -2,49 +2,71 @@
 
 # DataPilot
 
-**Ask questions about business and financial spreadsheets. Follow each finding back to the calculation.**
+**A local-first data analysis agent for business and financial spreadsheets**
+
+Multi-step tool calling · Saved metric definitions · Network-isolated Docker · Traceable reports
 
 [![CI](https://github.com/Zhe-Fang/DataPilot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Zhe-Fang/DataPilot/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![React](https://img.shields.io/badge/React-19-087EA4?logo=react&logoColor=white)](frontend/package.json)
 [![Docker](https://img.shields.io/badge/Docker-Network%20off-1868DB?logo=docker&logoColor=white)](docker/sandbox/Dockerfile)
+[![Flash evaluation](https://img.shields.io/badge/Flash%20eval-9%2F12-526780)](reports/V2-EVALUATION.md)
 [![MIT](https://img.shields.io/badge/License-MIT-326A5A)](LICENSE)
 
-**English**　·　[简体中文](README.zh-CN.md)　·　[Quick start](#quick-start)　·　[Evaluation](reports/V2-EVALUATION.md)　·　[Architecture](#system-architecture)
+**English** | [简体中文](README.zh-CN.md)
+
+[End-to-end demo](#end-to-end-demo) · [Features](#features) · [Architecture](#system-architecture) · [Evaluation](#evaluation) · [Quick start](#quick-start)
 
 </div>
 
-## “What about the East region?”
+---
 
-A user saves *Qinghe* (青禾值) as the sum of non-refunded sales. In a new session, the agent applies that definition to a fresh upload and gets **CNY 60**. Then the user asks about East.
+[![Monthly sales in the DataPilot workbench, with February highlighted](assets/showcase/sales-workbench.png)](assets/showcase/channel-sales.mp4)
 
-The first query for `东区` matches **zero rows**. The agent groups the data by region, finds the labels `东` and `西`, and retries with `东` while keeping the refund filter. Step 3 shows **CNY 20 across three rows**.
+**March sales fell by CNY 490,000. Which channel changed the most?** Upload the orders, chart the monthly trend and ask for a breakdown. DataPilot chooses the next calculation based on the results so far. Expand a step to inspect its filters, grouping and output.
 
-[![Live Flash session showing how the agent recovers from an empty result](assets/showcase/agent-live.gif)](assets/showcase/agent-live.mp4)
+## End-to-end demo
 
-**[Full recording · 1 min 42 s](assets/showcase/agent-live.mp4)** · [Inspect the filters](assets/showcase/live-memory.png) · [Python results](assets/showcase/live-python.png) · [Try the CSV](reports/v2/orders.csv)
+[![Importing orders, charting sales, checking channel changes and computing percentiles in Python](assets/showcase/channel-sales.gif)](assets/showcase/channel-sales.mp4)
 
-<sub>The GIF shows the follow-up at 1.5× speed. The real-time video uses DeepSeek Flash and synthetic orders. At 01:16 the agent retrieves business definitions, runs Python in a network-isolated container and submits its report for independent review. The three orders total CNY 0, 20 and 40 respectively, giving a 90th percentile of CNY 36 by linear interpolation.</sub>
+**[Full recording · 1 min 43 s](assets/showcase/channel-sales.mp4)** · [Synthetic sales CSV](reports/v2/channel-sales.csv) · [Cross-session memory demo](reports/V2.1-MEMORY.md)
 
-## Trace a finding back to the data
+<sub>The GIF runs at 4× speed. A browser script operated the workbench while DeepSeek Flash selected tools and wrote the reports live. The screenshots show the same saved results reopened after a table formatting update.</sub>
+
+| Time | Action | What to check |
+| --- | --- | --- |
+| 00:08 | Import 54 order rows | Six months, three channels and 18 refunded orders |
+| 00:18 | Chart non-refunded sales by month and switch from lines to bars | February 2026 peaked at CNY 2,380,000 |
+| 00:43 | Break down the March change by channel and request an independent review | Stores −540,000, online +80,000 and distributors −30,000 add up to −490,000 |
+| 01:06 | Authorize Python once for March order statistics | Six non-refunded orders, median CNY 300,000 and linearly interpolated P90 CNY 450,000 |
+
+## Features
+
+### Trace a monthly change to the underlying channels
+
+With a tool-calling model connected, the workbench defaults to **Smart analysis** (智能分析). The agent can revise its next query after seeing the data. A constrained DSL handles common filters and aggregations. Switch to **Classic reports** (经典报表) for predefined reports, joins and [row-level evidence](assets/showcase/interactive-chart-evidence.png). Built-in examples select this mode automatically.
+
+![Inspect all six month and channel combinations in the first step](assets/showcase/sales-channels.png)
+
+> **What the reviewer missed**　The model listed all three changes correctly but attributed the entire decline to stores. Distributor sales also fell by CNY 30,000. Independent review missed this overstatement. The expanded table lets readers check the interpretation.
+
+### Authorize Python per request and inspect usage
+
+The third question triggered two non-null counts before the agent ran Python in a network-isolated container. Permission expired on submission. The session used ten model calls across three questions, including two independent reviews.
+
+![Python execution, token usage, cache hits and latency for the recorded session](assets/showcase/sales-metrics.png)
+
+### Reuse a definition across uploads
+
+A user saves *Qinghe* (青禾值) as non-refunded sales and uploads new orders in another session. When asked about East, the first filter matches no rows. The agent inspects the actual region labels, changes `东区` to `东` and retries with the refund filter intact. [Watch the recording and reproduce it](reports/V2.1-MEMORY.md) · [Earlier Excel walkthrough](assets/showcase/demo-walkthrough.mp4)
+
+### Trace a finding back to the data
 
 **How could one team gain 101 attendees when overall attendance rose by only 51?** Two teams gained 101 and 17 attendees. The third lost 67. In Q3, open step 4 to inspect the six team-month rows. They explain the change in totals, but cannot establish why people attended.
 
 [![Attendance changes by team in the interactive replay](reports/v2/preview.png)](reports/v2/index.html)
 
 **Try it without installing anything.** Open the [six-case replay](reports/v2/index.html), click **Download raw file** on GitHub, then open the HTML file in a browser. No API key is needed. Q2 shows a citation that remained incomplete after review. Q5 shows a correct average paired with a misleading note.
-
-## Evaluation
-
-These experiments used DeepSeek Flash on synthetic tables. Questions, grading criteria and independent reference answers were fixed before each run. Each row measures a different outcome.
-
-| Question | Observed outcome | Evidence |
-| --- | --- | --- |
-| Was the entire answer correct and supported? | **9/12** new tasks passed in full across 14 submissions, including two follow-ups. Three reports contained unsupported statements or incorrect citations. | [Task grades](reports/V2-EVALUATION.md) |
-| Did a separate review help? | **4/6** additional reports passed both before and after review. One revision removed an unsupported inference but left an incomplete citation. Review and revision added 0.8 s per task on average. Review remains opt-in. | [Drafts and revisions](reports/v2/results.json) |
-| Did the agent handle changing definitions? | In a V2.1 conversation, all six target calculations were correct. Three summaries were suppressed and two of three clarification requests were handled correctly. **5/9** turns delivered the requested main answer. | [Reproduction and limitations](reports/V2.1-MEMORY.md) |
-
-[Verify the saved evaluation](reports/v2/README.md) · [Earlier tool-calling experiments](reports/LIVE-EVAL-REPORT.md) · [Fixed-planner regression spec](benchmark/EVAL-SPEC.md)
 
 ## System architecture
 
@@ -73,29 +95,17 @@ flowchart TD
 | [Financial data](src/agent_app/dsl/validator.py) | Lock identifiers as text to preserve leading zeros. Point-in-time joins use the disclosure date to exclude filings that were unavailable at the analysis cutoff. |
 | [Execution boundary](docker/sandbox/Dockerfile) | Parse tables and execute calculations in a pinned image with a non-root user, read-only root filesystem and resource limits. If you connect a remote model, questions, column metadata, matched definitions and tool outputs may reach that provider. |
 
-<details>
-<summary>Workbench screenshots and the earlier Excel walkthrough</summary>
+## Evaluation
 
-**Import the first file and save a definition.** The first amount changes from 112 to 12 in the next session.
+These experiments used DeepSeek Flash on synthetic tables. Questions, grading criteria and independent reference answers were fixed before each run. Each row measures a different outcome.
 
-![First version of the synthetic orders](assets/showcase/live-import.png)
+| Question | Observed outcome | Evidence |
+| --- | --- | --- |
+| Was the entire answer correct and supported? | **9/12** new tasks passed in full across 14 submissions, including two follow-ups. Three reports contained unsupported statements or incorrect citations. | [Task grades](reports/V2-EVALUATION.md) |
+| Did a separate review help? | **4/6** additional reports passed both before and after review. One revision removed an unsupported inference but left an incomplete citation. Review and revision added 0.8 s per task on average. Review remains opt-in. | [Drafts and revisions](reports/v2/results.json) |
+| Did the agent handle changing definitions? | In a nine-turn conversation, all six target calculations were correct. Three summaries were suppressed and two of three clarification requests were handled correctly. **5/9** turns delivered the requested main answer. | [Reproduction and limitations](reports/V2.1-MEMORY.md) |
 
-**Check step 3 against the saved definition.** Both filters appear above the sum.
-
-![Saved definition and the East region calculation](assets/showcase/live-memory.png)
-
-**Allow Python for one request.** This question combines dictionary retrieval, code execution and independent review.
-
-![One-time Python permission and optional features](assets/showcase/live-controls.png)
-![Median, P90 and order count](assets/showcase/live-python.png)
-
-**Inspect the session.** The dashboard counts completed runs. See the evaluation below for answer quality.
-
-![Three submissions and eleven Flash calls](assets/showcase/live-metrics.png)
-
-[Earlier Excel walkthrough](assets/showcase/demo-walkthrough.mp4) · [Chart and evidence](assets/showcase/interactive-chart-evidence.png)
-
-</details>
+[Verify the saved evaluation](reports/v2/README.md) · [Earlier tool-calling experiments](reports/LIVE-EVAL-REPORT.md) · [Fixed-planner regression spec](benchmark/EVAL-SPEC.md)
 
 ## Quick Start
 
@@ -179,7 +189,7 @@ uv run python -m agent_app.cli serve --host 127.0.0.1 --port 8000
 ```
 > `.env` is gitignored. Setting `AGENT_LLM_ENABLED=false` in the **process environment** skips opening `.env` completely (0 file-open attempts); if `AGENT_LLM_ENABLED=false` is only written inside `.env`, the loader reads `.env` once to inspect that flag and then stays offline.
 
-After enabling a model, select **Agent Loop** in the workbench. Offline mode can open the saved lecture replay but cannot generate new model decisions. Follow the [orders example](reports/V2.1-MEMORY.md) to try the demo with a model.
+With a tool-calling model configured, new workbench sessions default to Smart analysis (Agent Loop). One question can trigger multiple billable calls. Follow-ups keep the selected mode. Independent review and Python permission apply to one submission each. Without a tool-calling model, the workbench uses Classic reports. API clients still opt in with `agent_loop: true`.
 
 ## Verification and development
 

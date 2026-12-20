@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { BookOpen, Check, FileSpreadsheet, Plus, Repeat2, ScanSearch, Square, X } from 'lucide-react';
+import { BookOpen, Check, FileSpreadsheet, Plus, ScanSearch, Square, X } from 'lucide-react';
 import type { AgentLoopMode, DatasetView } from '../types';
 import { isGuidanceQuestion } from '../utils';
 
@@ -150,28 +150,33 @@ export default function Composer({
           }}
         />
 
-        {agentLoop && !running && (
-          <small role="status">
-            {isGuidance
-              ? '问候和使用帮助会直接回复。'
-              : '最多 7 轮决策、12 个计算步骤，独立的只读汇总自动分批执行，每批最多 3 个。沙箱 Python 需单独授权。深度审查仅本次有效，最多额外 2 次计费调用。'}
-          </small>
+        {review && !isGuidance && !running && (
+          <small role="status">仅审查本次回答，最多额外调用模型 2 次。</small>
         )}
         <div className="dp-composer-bottom">
           <div className="dp-composer-toggles">
-            <button
-              type="button"
-              className={`dp-rag-toggle ${agentLoop ? 'is-on' : ''}`}
-              disabled={loopDisabled}
-              aria-pressed={agentLoop}
-              onClick={() => onChangeLoopMode(agentLoop ? 'off' : 'standard')}
-              title={agentLoopAvailable
-                ? '本次启用 V2 Agent Loop，最多 7 轮决策、12 个计算步骤'
-                : '请在后端启用 LLM 和 Tool Calling'}
-            >
-              {agentLoop ? <Check size={14} strokeWidth={2.4} /> : <Repeat2 size={14} />}
-              <span>Agent Loop{!agentLoopAvailable && ' · 需 LLM + Tool Calling'}</span>
-            </button>
+            {agentLoopAvailable ? (
+              <div className="dp-segmented" role="group" aria-label="分析模式">
+                <button
+                  type="button"
+                  className={`dp-seg-btn dp-seg-btn-sm ${agentLoop ? 'is-active' : ''}`}
+                  disabled={loopDisabled}
+                  aria-pressed={agentLoop}
+                  onClick={() => onChangeLoopMode(agentLoop ? loopMode : 'standard')}
+                  title="模型根据结果继续查询，最多 7 轮决策、12 步计算。可能产生多次模型费用。"
+                >智能分析</button>
+                <button
+                  type="button"
+                  className={`dp-seg-btn dp-seg-btn-sm ${!agentLoop ? 'is-active' : ''}`}
+                  disabled={loopDisabled}
+                  aria-pressed={!agentLoop}
+                  onClick={() => onChangeLoopMode('off')}
+                  title="适合固定报表、多表关联和逐行查看证据。启用模型后仍可能调用模型。"
+                >经典报表</button>
+              </div>
+            ) : (
+              <span className="dp-chip" title="连接支持工具调用的模型后可使用智能分析">经典报表</span>
+            )}
 
             {agentLoop && !isGuidance && (
               <button
@@ -195,7 +200,7 @@ export default function Composer({
               title={ragAvailable ? '开启后规划阶段将检索离线业务词典统一指标口径' : '离线词典未就绪'}
             >
               {ragEnabled ? <Check size={14} strokeWidth={2.4} /> : <BookOpen size={13} />}
-              <span>业务词典 RAG</span>
+              <span>业务词典</span>
             </button>
 
             <label
@@ -208,7 +213,7 @@ export default function Composer({
                 disabled={running}
                 onChange={(e) => onToggleAuthorizePython(e.target.checked)}
               />
-              <span>本次允许沙箱 Python（一次性）</span>
+              <span>本次允许 Python</span>
             </label>
           </div>
 

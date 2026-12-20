@@ -59,7 +59,7 @@ import type {
   WorkspacePreferences,
   WorkspacePreferencesInput,
 } from './types';
-import { agentLoopFlags, buildColumnLabelMap, isGuidanceQuestion, nextSessionTitle, sessionDisplayTitle } from './utils';
+import { agentLoopFlags, buildColumnLabelMap, isGuidanceQuestion, nextAnalysisMode, nextSessionTitle, sessionDisplayTitle } from './utils';
 
 type RightDrawer =
   | { kind: 'none' }
@@ -140,7 +140,7 @@ export default function App() {
   const [selectedDatasetIds, setSelectedDatasetIds] = useState<string[]>([]);
   const [question, setQuestion] = useState('');
   const [ragEnabled, setRagEnabled] = useState(false);
-  const [loopMode, setLoopMode] = useState<AgentLoopMode>('off');
+  const [loopMode, setLoopMode] = useState<AgentLoopMode>(nextAnalysisMode);
   const [authorizePython, setAuthorizePython] = useState(false);
 
   const [runDetails, setRunDetails] = useState<Record<string, RunDetailResponse>>({});
@@ -249,7 +249,7 @@ export default function App() {
     try {
       const h = await fetchHealth();
       setHealth(h);
-      if (!h.agent_loop_available) setLoopMode('off');
+      if (!h.agent_loop_available) setLoopMode(nextAnalysisMode);
       if (h.rag_available) {
         fetchRagDictionary()
           .then((dict) => setRagDocCount(dict.documents.length))
@@ -609,7 +609,7 @@ export default function App() {
     sseTotalAttachCountRef.current = {};
     sseFailureCountRef.current = {};
     setAuthorizePython(false);
-    setLoopMode('off');
+    setLoopMode(nextAnalysisMode());
     setOptimisticRun(null);
     setActiveRunId(null);
     setActiveRunSessionId(null);
@@ -877,15 +877,16 @@ export default function App() {
       if (activeSessionIdRef.current !== targetSid || sessionEpochRef.current !== epoch) return;
       setSelectedDatasetIds(res.datasets.slice(0, 2).map((d) => d.dataset_id));
       setQuestion(res.question);
-      setLoopMode((mode) => mode === 'review' ? 'standard' : mode);
+      // Built-in examples rely on the classic planner's joins, charts and row evidence.
+      setLoopMode('off');
       setAuthorizePython(false); // Never auto-check one-time Python approval
       setRightDrawer({ kind: 'none' });
       await refreshSession(targetSid);
       if (activeSessionIdRef.current !== targetSid || sessionEpochRef.current !== epoch) return;
       setNoticeBanner(
         scenario.requires_python_approval
-          ? `已装载「${scenario.title}」并预填问题（该场景需手动勾选一次性沙箱 Python 授权后发送）。`
-          : `已装载「${scenario.title}」并预填问题，点击“发送分析”或按 Enter 开始。`,
+          ? `已载入经典报表示例「${scenario.title}」。请仅为本次分析授权 Python 后发送。`
+          : `已载入经典报表示例「${scenario.title}」。点击“发送分析”或按 Enter 开始。`,
       );
     } catch (err) {
       if (activeSessionIdRef.current === targetSid) {
@@ -923,11 +924,12 @@ export default function App() {
     const submittedQuestion = (overrideQuestion ?? question).trim();
     if (!targetSid || !submittedQuestion || isBusy ||
         (selectedDatasetIds.length === 0 && !isGuidanceQuestion(submittedQuestion))) return;
-    const usePython = options?.authorizePython ?? authorizePython;
+    const usePython = options?.authorizePython ?? (overrideQuestion === undefined && authorizePython);
     const loopFlags = agentLoopFlags(
-      loopMode, health?.agent_loop_available, overrideQuestion === undefined ? submittedQuestion : undefined,
+      overrideQuestion === undefined ? loopMode : nextAnalysisMode(loopMode),
+      health?.agent_loop_available, options?.authorizePython ? undefined : submittedQuestion,
     );
-    setLoopMode('off');
+    setLoopMode(nextAnalysisMode);
     // H1: Immediately consume one-time Python approval upon submission
     setAuthorizePython(false);
     setSubmitting(true);
@@ -1387,7 +1389,7 @@ export default function App() {
             selectedDatasetIds={selectedDatasetIds}
             question={question}
             ragEnabled={ragEnabled}
-            loopMode={loopMode}
+            loopMode={health?.agent_loop_available ? loopMode : 'off'}
             agentLoopAvailable={health?.agent_loop_available === true}
             onChangeLoopMode={setLoopMode}
             ragAvailable={Boolean(health?.rag_available)}

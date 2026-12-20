@@ -286,7 +286,7 @@ export default function DataDrawer({
                 {llmInfo?.enabled ? (
                   <>
                     已启用实时 LLM（{llmInfo.model ?? 'OpenAI 兼容'}）。模型会收到问题、表结构和相关分析上下文。
-                    Agent Loop 还会发送命中的业务口径和工具结果，可能包含表中取值。
+                    智能分析还会发送命中的业务口径和工具结果，可能包含表中取值。
                     {llmInfo.narrate
                       ? 'AI 解读会使用已验核结论、指标、口径卡及结果表或图的前 20 条预览生成总结。'
                       : 'AI 解读已关闭。'}

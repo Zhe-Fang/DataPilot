@@ -12,7 +12,15 @@ import {
 } from 'lucide-react';
 import { runBriefUrl } from '../api';
 import type { InvestigationReport, InvestigationStepResult, RunEventRecord } from '../types';
-import { buildInvestigationLinePlot, formatCellValue, formatExactNumber, isNumericValue, parseNumericValue } from '../utils';
+import {
+  buildInvestigationLinePlot,
+  formatCellValue,
+  formatExactNumber,
+  isMonetaryColumn,
+  isNumericValue,
+  parseNumericValue,
+  summaryBlocks,
+} from '../utils';
 import InteractiveChart from './InteractiveChart';
 
 const reviewLabels: Record<NonNullable<InvestigationReport['review_status']>, string> = {
@@ -93,13 +101,56 @@ function formatStepElapsed(ms?: number): string {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`;
 }
 
+function Summary({ text }: { text: string }) {
+  return (
+    <div className="dp-inv-summary">
+      {summaryBlocks(text).map((block, index) => block.kind === 'table' ? (
+        <div key={index} className="dp-table-wrap">
+          <table className="dp-table">
+            <thead><tr>{block.header.map((cell, col) => <th key={col}>{cell}</th>)}</tr></thead>
+            <tbody>
+              {block.rows.map((row, i) => (
+                <tr key={i}>{row.map((cell, col) => <td key={col}>{cell}</td>)}</tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p key={index}>
+          {block.text.split(/(\*\*[^*\n]+\*\*)/g).map((part, i) =>
+            i % 2 ? <strong key={i}>{part.slice(2, -2)}</strong> : part)}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 function StepLineChart({ step }: { step: InvestigationStepResult }) {
   const plotData = useMemo(() => buildInvestigationLinePlot(step), [step]);
+  const [displayScale, setDisplayScale] = useState<'exact' | 'wan'>('exact');
   return (
     <div className="dp-inv-section">
-      <div className="dp-inv-section-title">步骤 {step.step_index} · {step.title}</div>
+      <div className="dp-inv-header">
+        <div className="dp-inv-section-title">步骤 {step.step_index} · {step.title}</div>
+        {plotData && isMonetaryColumn(plotData.y, plotData.unit) && (
+          <div className="dp-segmented" role="group" aria-label="金额显示单位">
+            {(['exact', 'wan'] as const).map((scale) => (
+              <button
+                key={scale}
+                type="button"
+                className={`dp-seg-btn dp-seg-btn-sm ${displayScale === scale ? 'is-active' : ''}`}
+                aria-pressed={displayScale === scale}
+                onClick={() => setDisplayScale(scale)}
+              >
+                {scale === 'exact' ? '精确原值' : '万元视图'}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       {plotData ? (
-        <InteractiveChart plotData={plotData} loading={false} displayScale="exact" />
+        <InteractiveChart plotData={plotData} loading={false} displayScale={displayScale}
+          columnLabelMap={{ sum: '合计', mean: '平均值', count: '计数', min: '最小值', max: '最大值' }} />
       ) : (
         <div className="dp-inv-step-rationale">
           当前数据无法绘制完整折线图。请展开步骤 {step.step_index} 核对数据。
@@ -149,7 +200,7 @@ export default function InvestigationCard({
         <div className="dp-inv-live-bar">
           <Loader2 size={15} className="dp-spin" color="var(--dp-ink)" />
           <span>
-            {loop && 'Agent Loop · '}
+            {loop && '智能分析 · '}
             {liveProgress.synthesizing
               ? '正在汇总已核验的证据…'
               : loop
@@ -230,7 +281,7 @@ export default function InvestigationCard({
       {/* Trust Header */}
       <div className="dp-inv-header">
         {investigation.agent_loop === true && (
-          <span className="dp-chip is-accent">Agent Loop · V2</span>
+          <span className="dp-chip is-accent">智能分析</span>
         )}
         {investigation.review_status && (
           <span className={`dp-chip ${['unsure', 'unavailable'].includes(investigation.review_status) ? 'is-amber' : ''}`}>
@@ -275,7 +326,7 @@ export default function InvestigationCard({
       <div className="dp-inv-hero">
         <div className="dp-inv-section-title">{summaryLabel}</div>
         <h3 className="dp-inv-headline">{investigation.headline}</h3>
-        <p className="dp-inv-summary">{investigation.summary}</p>
+        <Summary text={investigation.summary} />
         {investigation.rag_sources && investigation.rag_sources.length > 0 && (
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
             {investigation.rag_sources.map((src) => {

@@ -2,49 +2,71 @@
 
 # DataPilot
 
-**用自然语言分析业务和财务表格，点开结论就能检查计算步骤。**
+**面向业务与财务表格的本地优先数据分析 Agent**
+
+多步工具调用 · 跨会话业务口径 · 断网 Docker 计算 · 可追溯的分析报告
 
 [![CI](https://github.com/Zhe-Fang/DataPilot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Zhe-Fang/DataPilot/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![React](https://img.shields.io/badge/React-19-087EA4?logo=react&logoColor=white)](frontend/package.json)
 [![Docker](https://img.shields.io/badge/Docker-断网执行-1868DB?logo=docker&logoColor=white)](docker/sandbox/Dockerfile)
+[![模型评测](https://img.shields.io/badge/Flash%20eval-9%2F12-526780)](reports/V2-EVALUATION.md)
 [![MIT](https://img.shields.io/badge/License-MIT-326A5A)](LICENSE)
 
-[English](README.md)　·　**简体中文**　·　[快速开始](#快速开始)　·　[评测报告](reports/V2-EVALUATION.md)　·　[系统架构](#系统架构)
+[English](README.md) | **简体中文**
+
+[端到端演示](#端到端演示) · [核心能力](#核心能力) · [系统架构](#系统架构) · [评测结果](#评测结果) · [快速开始](#快速开始)
 
 </div>
 
-## “那只看东区呢？”
+---
 
-用户把“青禾值”定义为未退款订单的金额合计。换个会话，上传新一期订单，Agent 沿用这个口径，算出全部地区合计 **60 元**。接着，用户只问了一句“那只看东区呢？”
+[![DataPilot 工作台，六个月未退款销售额与二月高点](assets/showcase/sales-workbench.png)](assets/showcase/channel-sales.mp4)
 
-第一次按“东区”筛选，**一行也没查到**。Agent 于是按地区分组，发现表里写的是“东”和“西”。它改用“东”重新查询，保留未退款条件，得到 **3 条明细，共 20 元**。点开步骤 3 就能核对两个筛选条件。
+**3 月销售额少了 49 万元，哪个渠道变化最大？** 上传销售明细，先看月度趋势，再追问渠道贡献。DataPilot 会根据每一步的结果选择下一项计算。点开报告中的步骤，就能看到筛选条件、分组和计算结果。
 
-[![真实 Flash 追问实录，从空结果到查明地区取值并重新计算](assets/showcase/agent-live.gif)](assets/showcase/agent-live.mp4)
+## 端到端演示
 
-**[完整实录 · 1 分 42 秒](assets/showcase/agent-live.mp4)** · [核对筛选条件](assets/showcase/live-memory.png) · [查看 Python 结果](assets/showcase/live-python.png) · [下载示例订单](reports/v2/orders.csv)
+[![从导入销售表到月度趋势、渠道拆解、Python 分位数计算和用量统计](assets/showcase/channel-sales.gif)](assets/showcase/channel-sales.mp4)
 
-<sub>动图以 1.5 倍速展示追问片段。完整视频保留原速，使用合成订单，现场调用 DeepSeek Flash。从 01:16 开始，可以看到业务词典检索、断网容器中的 Python 计算和独立审查。按订单汇总后，三笔金额分别为 0、20、40 元，线性插值得到 P90 为 36 元。</sub>
+**[原速实录 · 1 分 43 秒](assets/showcase/channel-sales.mp4)** · [下载合成销售明细](reports/v2/channel-sales.csv) · [跨会话记忆演示](reports/V2.1-MEMORY.md)
 
-## 从一个数字查到原始证据
+<sub>动图为完整实录的 4 倍速预览。浏览器按脚本操作工作台，DeepSeek Flash 当场选择工具并生成报告。下方截图在改进表格排版后重新打开同一批结果截取。</sub>
+
+| 时间 | 操作 | 可以核对的结果 |
+| --- | --- | --- |
+| 00:08 | 导入 54 行销售明细 | 覆盖 6 个月、3 个渠道，包含 18 条退款记录 |
+| 00:18 | 按月汇总未退款销售额，切换折线图、柱状图和万元视图 | 2026 年 2 月最高，238 万元 |
+| 00:43 | 追问 3 月各渠道增减额，开启独立审查 | 直营 −54 万、线上 +8 万、经销 −3 万，合计 −49 万元 |
+| 01:06 | 单次授权 Python 计算 3 月未退款订单的金额分布 | 共 6 单，中位数 30 万元，线性插值 P90 为 45 万元 |
+
+## 核心能力
+
+### 从月度趋势追到渠道明细
+
+连接支持工具调用的模型后，工作台默认使用**智能分析**。它能根据查询结果调整下一步，常规筛选与汇总交给受限 DSL 执行。选择**经典报表**可使用固定报表、多表关联和[行级证据](assets/showcase/interactive-chart-evidence.png)。内置示例会切换到经典报表。
+
+![展开渠道汇总，核对二月与三月的六行明细](assets/showcase/sales-channels.png)
+
+> **一次审查漏判**　模型正确列出三个渠道的变化，却把总降幅全部归给了直营门店。经销渠道也减少了 3 万元。独立审查没有指出这处矛盾。工具结果能用来复核模型的解读。
+
+### 按需使用 Python，查看每次调用的开销
+
+第三次提问先检查订单号和金额的非空记录数，再在断网容器中执行模型生成的 Python。授权随本次提交消耗。运行观测显示三次提问共调用模型 10 次，包含两次独立审查。
+
+![Python 计算步骤和本次会话的调用、耗时及缓存统计](assets/showcase/sales-metrics.png)
+
+### 复用业务口径，数据变化后重新计算
+
+把未退款金额合计保存为“青禾值”，在新会话上传同结构的新表。追问“那只看东区呢？”时，第一次查询没有匹配行，Agent 查看地区实际取值，将“东区”映射为“东”，保留未退款条件重新计算。[查看实录和复现步骤](reports/V2.1-MEMORY.md) · [Excel 导入演示](assets/showcase/demo-walkthrough.mp4)
+
+### 从一个数字查到原始证据
 
 **全馆人次只增加 51，海星队为什么能增加 101？** 海星队增加 101，启明队增加 17，星河队减少 67。打开回放的 Q3，点「步骤 4」，就能检查三个队、两个月的六行数据。这些数据能解释增量来自哪里，无法说明观众为什么到场。
 
 [![天文馆讲座人次分解，点击查看回放文件](reports/v2/preview.png)](reports/v2/index.html)
 
 **免安装体验**　打开 [六题回放文件](reports/v2/index.html)，点击 GitHub 的 **Download raw file**，在浏览器打开下载的 HTML。无需密钥。Q2 展示修订后仍不完整的引用，Q5 展示正确均值旁边的错误附注。
-
-## 评测结果
-
-在合成业务表上调用 DeepSeek Flash。首测前固定题目、评分规则和独立参考答案。下表每行回答不同的问题，不能合并成一个准确率。
-
-| 问题 | 实际结果 | 如何核对 |
-| --- | --- | --- |
-| 能否交付完整答案？ | **9/12** 个新任务完整通过。共提交 14 次，含两组追问。另 3 题的附加说明或引用有误。 | [逐题评分](reports/V2-EVALUATION.md) |
-| 加一轮独立审查有用吗？ | 另 6 题审查前后均为 **4/6**。一次修订纠正了推断，引用仍有缺漏。平均每题多约 0.8 秒，默认关闭。 | [初稿与修订结果](reports/v2/results.json) |
-| 连续追问能否沿用正确口径？ | V2.1 的 9 轮连续对话中，6 个计算目标均算对，3 份总结被误拦，3 次应澄清时有 2 次正确澄清。主回答完整交付 **5/9**。 | [复现步骤与修复边界](reports/V2.1-MEMORY.md) |
-
-[离线核对评测快照](reports/v2/README.md) · [历史 Tool Calling 对照](reports/LIVE-EVAL-REPORT.md) · [固定规划器回归规范](benchmark/EVAL-SPEC.md)
 
 ## 系统架构
 
@@ -73,29 +95,17 @@ flowchart TD
 | [财务数据](src/agent_app/dsl/validator.py) | 标识列可按文本锁定，保留前导零。时点分析按实际披露日限制可见信息，不能用报告期末替代披露日。 |
 | [执行边界](docker/sandbox/Dockerfile) | 表格解析与计算使用锁定镜像、非 root 用户、只读根文件系统和资源限额。开启远程模型后，问题、字段、命中的定义和工具结果可能发给模型服务商。 |
 
-<details>
-<summary>展开查看本次实录截图和早期 Excel 演示</summary>
+## 评测结果
 
-**导入旧表，保存口径。** 旧表首行金额为 112 元，新会话上传的表里改成了 12 元。
+在合成业务表上调用 DeepSeek Flash。首测前固定题目、评分规则和独立参考答案。下表每行回答不同的问题，不能合并成一个准确率。
 
-![合成订单的首次导入预览](assets/showcase/live-import.png)
+| 问题 | 实际结果 | 如何核对 |
+| --- | --- | --- |
+| 能否交付完整答案？ | **9/12** 个新任务完整通过。共提交 14 次，含两组追问。另 3 题的附加说明或引用有误。 | [逐题评分](reports/V2-EVALUATION.md) |
+| 加一轮独立审查有用吗？ | 另 6 题审查前后均为 **4/6**。一次修订纠正了推断，引用仍有缺漏。平均每题多约 0.8 秒，默认关闭。 | [初稿与修订结果](reports/v2/results.json) |
+| 连续追问能否沿用正确口径？ | 9 轮连续对话中，6 个计算目标均算对，3 份总结被误拦，3 次应澄清时有 2 次正确澄清。主回答完整交付 **5/9**。 | [复现步骤与修复边界](reports/V2.1-MEMORY.md) |
 
-**对照保存的口径检查步骤 3。** 求和结果上方能看到地区和退款状态两个条件。
-
-![右侧为保存的口径，左侧为东区汇总依据](assets/showcase/live-memory.png)
-
-**只为这一次提问授权 Python。** 同时开启业务词典和深度审查，展开计算步骤可核对三个结果。
-
-![单次 Python 授权与可选功能](assets/showcase/live-controls.png)
-![中位数、P90 和订单数](assets/showcase/live-python.png)
-
-**查看本次会话的用量。** 面板中的运行成功率统计任务是否执行完成，回答质量另见下方评测。
-
-![三次提交共调用 Flash 十一次](assets/showcase/live-metrics.png)
-
-[早期 Excel 完整演示](assets/showcase/demo-walkthrough.mp4) · [图表与对应证据](assets/showcase/interactive-chart-evidence.png)
-
-</details>
+[离线核对评测快照](reports/v2/README.md) · [历史 Tool Calling 对照](reports/LIVE-EVAL-REPORT.md) · [固定规划器回归规范](benchmark/EVAL-SPEC.md)
 
 ## 快速开始
 
@@ -179,7 +189,7 @@ uv run python -m agent_app.cli serve --host 127.0.0.1 --port 8000
 ```
 > `.env` 已被 `.gitignore` 忽略。在**进程环境**显式设置 `AGENT_LLM_ENABLED=false` 时程序会直接跳过 `.env`（0 次文件打开）；若仅在 `.env` 文件内写入 `AGENT_LLM_ENABLED=false`，程序仍会先读取 `.env` 以检查该开关，随后保持离线模式运行。
 
-开启模型后，在工作台勾选「Agent Loop」。普通离线模式可以打开内置讲座回放，无法生成新的模型决策。若要复现首页案例，请按[订单示例](reports/V2.1-MEMORY.md)保存口径并提问。
+配置支持工具调用的模型后，新会话默认使用「智能分析」（Agent Loop），一次问题可能触发多次计费调用。工作台保留当前模式供连续追问使用。深度审查与 Python 授权仅对单次提交有效。模型或工具调用不可用时，工作台使用「经典报表」。API 客户端仍需显式传入 `agent_loop: true`。
 
 ## 验证与开发
 

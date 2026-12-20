@@ -90,7 +90,7 @@ export default function BusinessRules({ sessionId, datasets, selectedDatasetIds,
           <Plus size={14} />新增
         </button>}
       </div>
-      <p>Agent Loop 单表分析时，提问中出现口径名称才会参考定义。本次明确要求优先。</p>
+      <p>智能分析单张表时，提到口径名称才会参考定义。本次明确要求优先。</p>
       <p>跨会话复用要求文件名、工作表、字段结构与导入设置一致。自定义表 ID 也须相同。定义会发送给模型，请勿填写敏感信息。</p>
       {!available.length && <p className="dp-hint-box">请在「数据与示例场景」上传表格并点击「探查结构」，再新增或更换适用表。</p>}
       {!editing && rules?.length === 0 && available.length > 0 && (

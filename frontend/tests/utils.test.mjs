@@ -15,6 +15,7 @@ import {
 } from '../src/chartExport.ts';
 import {
   agentLoopFlags,
+  nextAnalysisMode,
   buildFollowupSuggestions,
   buildInvestigationLinePlot,
   extractGuidanceSuggestions,
@@ -26,6 +27,7 @@ import {
   planningFailureCodes,
   resolveImportOptionsSubmission,
   resolveTableColumnScaling,
+  summaryBlocks,
 } from '../src/utils.ts';
 
 test('the local lecture replay links its cited totals to matching team results', () => {
@@ -456,6 +458,17 @@ test('buildFollowupSuggestions does not collide column IDs across multiple datas
   assert.ok(chips.some((c) => c.includes('汇总「revenue_cny」')), `expected revenue_cny in ${JSON.stringify(chips)}`);
 });
 
+test('summary tables preserve exact text and leave incomplete tables untouched', () => {
+  const table = '| 月份 | 销售额 |\r\n|---|---:|\r\n| 02 | 2,380,000.00 |\r\n| 03 | 0 |';
+  assert.deepEqual(summaryBlocks('趋势\r\n\r\n' + table + '\r\n\r\n备注'), [
+    { kind: 'text', text: '趋势' },
+    { kind: 'table', header: ['月份', '销售额'], rows: [['02', '2,380,000.00'], ['03', '0']] },
+    { kind: 'text', text: '备注' },
+  ]);
+  const incomplete = table + '\n| 04 |';
+  assert.deepEqual(summaryBlocks(incomplete), [{ kind: 'text', text: incomplete }]);
+});
+
 test('V2 line chart retains audited order, exact amounts and zero without filling gaps', () => {
   const step = {
     status: 'completed',
@@ -477,6 +490,16 @@ test('V2 line chart retains audited order, exact amounts and zero without fillin
   ]) {
     assert.equal(buildInvestigationLinePlot({ ...step, ...change }), null);
   }
+});
+
+test('new sessions default to smart analysis, preserving the route but consuming review', () => {
+  const question = '按月统计金额';
+  const initial = nextAnalysisMode();
+  assert.deepEqual(agentLoopFlags(initial, true, question), { agent_loop: true });
+  assert.deepEqual(agentLoopFlags(initial, false, question), {});
+  assert.equal(nextAnalysisMode(initial), 'standard');
+  assert.equal(nextAnalysisMode('off'), 'off');
+  assert.deepEqual(agentLoopFlags(nextAnalysisMode('review'), true, question), { agent_loop: true });
 });
 
 test('deep review only applies to explicit Agent Loop composer requests', async (t) => {

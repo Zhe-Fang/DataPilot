@@ -149,6 +149,25 @@ export function parseNumericValue(val: unknown): number | null {
   return Number.isFinite(raw) ? raw : null;
 }
 
+// Only recognize complete pipe tables. Keep malformed or ambiguous output readable as text.
+export function summaryBlocks(summary: string) {
+  return summary.trim().split(/\r?\n[ \t]*\r?\n+/).map((paragraph) => {
+    const lines = paragraph.split(/\r?\n/).map((line) => line.trim());
+    if (lines.length >= 3 && lines.every((line) =>
+      line.startsWith('|') && line.endsWith('|') && !line.includes('\\|')
+    )) {
+      const [header, divider, ...rows] = lines.map((line) =>
+        line.slice(1, -1).split('|').map((cell) => cell.trim()));
+      if (header.length > 1 && header.every(Boolean) && divider.length === header.length &&
+          divider.every((cell) => /^:?-{3,}:?$/.test(cell)) &&
+          rows.every((row) => row.length === header.length)) {
+        return { kind: 'table' as const, header, rows };
+      }
+    }
+    return { kind: 'text' as const, text: paragraph };
+  });
+}
+
 export function buildInvestigationLinePlot(step: InvestigationStepResult): PlotDataArtifact | null {
   if (!step.line_chart || step.status !== 'completed') return null;
   const { x, y } = step.line_chart;
@@ -656,6 +675,11 @@ const GUIDANCE_EDGE = /^[\p{White_Space}\p{P}\u001C-\u001F\u{1F1E6}-\u{1F1FF}\u{
 
 export function isGuidanceQuestion(question: string): boolean {
   return GUIDANCE_QUESTIONS.has(question.replace(GUIDANCE_EDGE, '').toLowerCase());
+}
+
+// Persist the route for follow-ups, never a one-request review.
+export function nextAnalysisMode(mode: AgentLoopMode = 'standard'): AgentLoopMode {
+  return mode === 'review' ? 'standard' : mode;
 }
 
 export function agentLoopFlags(
