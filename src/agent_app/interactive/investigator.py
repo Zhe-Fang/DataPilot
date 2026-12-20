@@ -248,7 +248,8 @@ def _validate_step_filter_consistency(
             return (
                 f"Step title '{title}' specifies month {target_month} ({target_month}月), "
                 "but your DSL plan has NO reachable date filter (it would aggregate the whole table!). "
-                f"Add an op='filter' step on the date column (e.g. gte 'YYYY-{mm}-01' and lte 'YYYY-{mm}-28/31') "
+                f"Add an op='filter' step on the date column (gte 'YYYY-{mm}-01' and lt the first day of the next month, "
+                "using full midnight timestamps in the requested time zone for timestamp columns) "
                 "and connect it as input to the aggregate step."
             )
         filter_months = {
@@ -1168,6 +1169,28 @@ def _ground_conclusion(
     )
 
 
+_UTC_OFFSET = re.compile(r"(?<![A-Za-z0-9_])UTC([+-]\d{2}:\d{2})(?![\d:])")
+_LOCAL_MINUTE = re.compile(r"(?<!\d)(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d)(?![\d:.+-])")
+
+
+def _mask_query_times(text: str, question: str, step: InvestigationStepResult) -> str:
+    """Treat a local clock reading as context only when the executed filter backs it."""
+    offsets = {m[1] for m in _UTC_OFFSET.finditer(text)}
+    if len(offsets) != 1 or not step.measure or step.status != "completed":
+        return text
+    offset = offsets.pop()
+    if offset not in {m[1] for m in _UTC_OFFSET.finditer(question)}:
+        return text
+    bounds = {
+        f.value.replace(" ", "T") for f in step.measure.filters or ()
+        if f.operator in ("gte", "gt", "lte", "lt") and isinstance(f.value, str)
+    }
+    times = list(_LOCAL_MINUTE.finditer(text))
+    if not times or any(f"{m[1]}T{m[2]}:00{offset}" not in bounds for m in times):
+        return text
+    return _UTC_OFFSET.sub(" ", _LOCAL_MINUTE.sub(" ", text))
+
+
 def _mask_scalar_equalities(
     text: str, step: InvestigationStepResult, labels: Mapping[str, str],
 ) -> str | None:
@@ -1257,6 +1280,8 @@ def _direct_conclusion(
             if not sentence:
                 continue
             checked = _mask_scalar_equalities(sentence, steps[0], labels) if single else sentence
+            if single and checked is not None:
+                checked = _mask_query_times(checked, question, steps[0])
             valid = checked is not None and not _uncited_previous_value(
                 checked, prior_scalar, steps, question=question,
             )

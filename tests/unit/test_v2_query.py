@@ -83,6 +83,31 @@ def test_zero_no_rows_and_missing_value_are_distinct(summarize, category, kind, 
     assert (Decimal(value) if value is not None else None) == amount
 
 
+@pytest.mark.parametrize("summarize", [
+    "paid_on,amount_cny\n2024-02-28,10\n2024-02-29,20\n2024-03-01,40\n",
+], indirect=True)
+@pytest.mark.parametrize("op, cutoff, total", [
+    ("lte", "2024-02-29", 30), ("lt", "2024-03-01", 30), ("lt", "2024-02-29", 10),
+])
+def test_leap_day_cutoff(summarize, op, cutoff, total):
+    result = summarize(reducer="sum", column_id="c02", filters=[
+        {"column_id": "c01", "operator": op, "value": cutoff},
+    ])
+    assert Decimal(result.scalar["sum"]["value"]) == total
+
+
+@pytest.mark.parametrize("summarize", [
+    "received_at,amount_cny\n2024-12-30T15:59:59Z,17\n2024-12-30T16:00:00Z,29\n"
+    "2024-12-31T15:59:59.500000Z,78\n2024-12-31T16:00:00Z,90\n",
+], indirect=True)
+def test_local_day_includes_fractional_second_but_excludes_next_midnight(summarize):
+    result = summarize(reducer="sum", column_id="c02", filters=[
+        {"column_id": "c01", "operator": "gte", "value": "2024-12-31T00:00:00+08:00"},
+        {"column_id": "c01", "operator": "lt", "value": "2025-01-01T00:00:00+08:00"},
+    ])
+    assert Decimal(result.scalar["sum"]["value"]) == 107
+
+
 def test_grouped_row_count_explores_categories(summarize):
     result = summarize(reducer="count", group_by="c03", filters=_OCTOBER)
     assert {r["c03"]: r["count"] for r in result.table["rows"]} == {"水电": 2, "网络": 1, "门窗": 1}

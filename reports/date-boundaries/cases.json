@@ -1,0 +1,10 @@
+{
+  "A": {"question":"截至 2025 年 11 月 1 日，C01 在 2025 年已披露了哪些季度的财报？按实际披露日筛选，分别汇总这些季度的营业收入和净利润。","file":"corp_financials.csv","column":"published_at","start":null,"stop":"2025-11-02","totals":[2728097617,277507173]},
+  "B": {"question":"把截止日改成第二天，其他条件不变。新增了哪一期？重新算两项合计。","file":"corp_financials.csv","column":"published_at","start":null,"stop":"2025-11-03","totals":[4293049712,449025922]},
+  "C": {"question":"按 paid_on 统计截至 2024 年 2 月 29 日的累计金额（元）。","file":"payments.csv","column":"paid_on","start":null,"stop":"2024-03-01","totals":[184]},
+  "D": {"question":"2024 年 2 月 29 日之前（不含当天），按 paid_on 统计累计金额（元）。","file":"payments.csv","column":"paid_on","start":null,"stop":"2024-02-29","totals":[119]},
+  "E": {"question":"按 paid_on 汇总 2024 年 2 月的金额（元）。","file":"payments.csv","column":"paid_on","start":"2024-02-01","stop":"2024-03-01","totals":[144]},
+  "F": {"question":"按 paid_on 汇总 2024 年第四季度的金额（元）。","file":"payments.csv","column":"paid_on","start":"2024-10-01","stop":"2025-01-01","totals":[199]},
+  "G": {"question":"按 paid_on 汇总 2024 年全年的金额（元）。","file":"payments.csv","column":"paid_on","start":"2024-01-01","stop":"2025-01-01","totals":[531]},
+  "H": {"question":"按北京时间（UTC+08:00），2024 年 12 月 31 日当天收到的金额合计多少元？按 received_at 筛选。","file":"receipts.csv","column":"received_at","start":"2024-12-31T00:00:00+08:00","stop":"2025-01-01T00:00:00+08:00","totals":[161]}
+}

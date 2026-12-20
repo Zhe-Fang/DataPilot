@@ -105,6 +105,8 @@ flowchart TD
 | 加一轮独立审查有用吗？ | 另 6 题审查前后均为 **4/6**。一次修订纠正了推断，引用仍有缺漏。平均每题多约 0.8 秒，默认关闭。 | [初稿与修订结果](reports/v2/results.json) |
 | 连续追问能否沿用正确口径？ | 9 轮连续对话中，6 个计算目标均算对，3 份总结被误拦，3 次应澄清时有 2 次正确澄清。主回答完整交付 **5/9**。 | [复现步骤与修复边界](reports/V2.1-MEMORY.md) |
 
+**[DataPilot × QuotaFlow 联调复盘](reports/JOINT-EVAL.md#中文复盘)**　15 次智能分析调用和 1 次独立流式请求全部对账成功，财报追问却漏掉了截止日当天披露的三季报。查看[联合报告与演示](https://github.com/Zhe-Fang/QuotaFlow/blob/main/docs/datapilot-joint-eval.md)和[后续 8 题配对实测](reports/date-boundaries/README.md#中文复盘)。
+
 [离线核对评测快照](reports/v2/README.md) · [历史 Tool Calling 对照](reports/LIVE-EVAL-REPORT.md) · [固定规划器回归规范](benchmark/EVAL-SPEC.md)
 
 ## 快速开始
@@ -180,7 +182,7 @@ AGENT_LLM_ENABLED=true
 AGENT_LLM_BASE_URL=https://api.deepseek.com/v1
 AGENT_LLM_API_KEY=your-api-key
 AGENT_LLM_MODEL=deepseek-flash
-AGENT_LLM_USE_TOOL_CALLING=true
+AGENT_LLM_TOOL_CALLING=true
 ```
 如果在同一个 PowerShell 终端里执行过第 3 步，重启后端前请先清除进程环境变量：
 ```powershell
@@ -190,6 +192,8 @@ uv run python -m agent_app.cli serve --host 127.0.0.1 --port 8000
 > `.env` 已被 `.gitignore` 忽略。在**进程环境**显式设置 `AGENT_LLM_ENABLED=false` 时程序会直接跳过 `.env`（0 次文件打开）；若仅在 `.env` 文件内写入 `AGENT_LLM_ENABLED=false`，程序仍会先读取 `.env` 以检查该开关，随后保持离线模式运行。
 
 配置支持工具调用的模型后，新会话默认使用「智能分析」（Agent Loop），一次问题可能触发多次计费调用。工作台保留当前模式供连续追问使用。深度审查与 Python 授权仅对单次提交有效。模型或工具调用不可用时，工作台使用「经典报表」。API 客户端仍需显式传入 `agent_loop: true`。
+
+**可选网关**　如需按租户限流和计费，可将模型请求转发至 [QuotaFlow](https://github.com/Zhe-Fang/QuotaFlow/blob/main/README.zh-CN.md#与-datapilot-联动接入)。真实分析需将默认模拟上游换成支持工具调用的模型。通过本机网关访问付费模型时，需显式配置输入、输出单价才能启用 DataPilot 的费用估算。
 
 ## 验证与开发
 

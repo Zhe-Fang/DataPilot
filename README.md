@@ -105,6 +105,8 @@ These experiments used DeepSeek Flash on synthetic tables. Questions, grading cr
 | Did a separate review help? | **4/6** additional reports passed both before and after review. One revision removed an unsupported inference but left an incomplete citation. Review and revision added 0.8 s per task on average. Review remains opt-in. | [Drafts and revisions](reports/v2/results.json) |
 | Did the agent handle changing definitions? | In a nine-turn conversation, all six target calculations were correct. Three summaries were suppressed and two of three clarification requests were handled correctly. **5/9** turns delivered the requested main answer. | [Reproduction and limitations](reports/V2.1-MEMORY.md) |
 
+**[DataPilot × QuotaFlow](reports/JOINT-EVAL.md)** · The gateway reconciled 15 agent calls and one separate streaming request. The agent still missed a quarterly filing on the cutoff date. See the [joint report and demo](https://github.com/Zhe-Fang/QuotaFlow/blob/main/docs/datapilot-joint-eval.md) and the [eight-prompt follow-up](reports/date-boundaries/README.md).
+
 [Verify the saved evaluation](reports/v2/README.md) · [Earlier tool-calling experiments](reports/LIVE-EVAL-REPORT.md) · [Fixed-planner regression spec](benchmark/EVAL-SPEC.md)
 
 ## Quick Start
@@ -180,7 +182,7 @@ AGENT_LLM_ENABLED=true
 AGENT_LLM_BASE_URL=https://api.deepseek.com/v1
 AGENT_LLM_API_KEY=your-api-key
 AGENT_LLM_MODEL=deepseek-flash
-AGENT_LLM_USE_TOOL_CALLING=true
+AGENT_LLM_TOOL_CALLING=true
 ```
 If you ran Step 3 in the same PowerShell terminal, clear the session override before restarting the backend:
 ```powershell
@@ -190,6 +192,8 @@ uv run python -m agent_app.cli serve --host 127.0.0.1 --port 8000
 > `.env` is gitignored. Setting `AGENT_LLM_ENABLED=false` in the **process environment** skips opening `.env` completely (0 file-open attempts); if `AGENT_LLM_ENABLED=false` is only written inside `.env`, the loader reads `.env` once to inspect that flag and then stays offline.
 
 With a tool-calling model configured, new workbench sessions default to Smart analysis (Agent Loop). One question can trigger multiple billable calls. Follow-ups keep the selected mode. Independent review and Python permission apply to one submission each. Without a tool-calling model, the workbench uses Classic reports. API clients still opt in with `agent_loop: true`.
+
+**Optional gateway**　Route model requests through [QuotaFlow](https://github.com/Zhe-Fang/QuotaFlow#works-with-datapilot) for per-tenant rate limits and billing. For live analysis, replace its default mock upstream with a model that supports tool calling. Set both token prices explicitly for DataPilot to estimate costs through a localhost gateway.
 
 ## Verification and development
 

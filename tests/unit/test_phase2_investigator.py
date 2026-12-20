@@ -206,6 +206,7 @@ def test_validate_step_filter_consistency_catches_missing_or_dead_month_filter()
     })
     err = _validate_step_filter_consistency("2月销售额与订单数", unfiltered, {"sales": profile})
     assert err is not None and "NO reachable date filter" in err
+    assert "lt the first day of the next month" in err
 
     dead_filter = PlanOut.model_validate({
         "route": "dsl",

@@ -37,6 +37,24 @@ def test_direct_answer_never_invents_followups_or_loses_required_limits(followup
     assert report.summary_source == "direct" and not report.recommendations and not report.hypotheses
 
 
+def test_local_clock_labels_require_executed_bounds_and_requested_offset():
+    step = _step(1, measure=_measure(filters=[
+        Filter(column_id="c01", operator="gte", value="2024-12-31T00:00:00+08:00"),
+        Filter(column_id="c01", operator="lt", value="2025-01-01T00:00:00+08:00"),
+    ]))
+    step.basis_text = "received_at ≥ 2024-12-31T00:00:00+08:00，received_at < 2025-01-01T00:00:00+08:00"
+    question = "按北京时间（UTC+08:00），2024 年 12 月 31 日收到的金额是多少？"
+    text = "按北京时间（UTC+08:00）筛选 2024-12-31 00:00 至 2025-01-01 00:00 之前的记录，合计 10 元。"
+
+    def report(summary, prompt=question):
+        return _direct_conclusion(prompt, {"summary": summary}, [step], model_alias=None, total_elapsed_ms=0)
+
+    assert report(text).summary == text
+    assert report(text, "统计收款").summary_source == "fallback"
+    for original, wrong in [("+08", "+07"), ("01-01", "01-02"), ("00:00", "00:01"), ("10 元", "8 元")]:
+        assert report(text.replace(original, wrong)).summary_source == "fallback"
+
+
 def test_numeric_filter_values_are_bound_to_the_executed_predicate_only():
     profile = ProfileOut.model_validate({
         "profile_id": "prof_1", "dataset_id": "fees", "row_count": 6, "issue_codes": [],

@@ -68,7 +68,10 @@ QUERY_TOOL = {
         "name": "summarize_data",
         "description": (
             "按同一数据集的列 ID 筛选汇总。count 省略 column_id 时统计行数，指定时统计非空值，"
-            "按标识去重用 count_distinct 和对应 column_id。其余算法需 column_id。用 group_by + count 可先探索类别。日期范围用 gte 和 lt 两条条件。"
+            "按标识去重用 count_distinct 和对应 column_id。其余算法需 column_id。用 group_by + count 可先探索类别。"
+            "“截至D/含D”包含当天，date 用 lte D（或 lt 次日）；“D之前（不含）”用 lt D。"
+            "timestamp 按指定时区（默认 UTC）写完整时间，含当天用 lt 次日零点，不含用 lt 当日零点。"
+            "完整月、季、年用 gte 期初和 lt 下期初。财报可见性看实际披露日，报告期另筛。追问改变截止日时重新查可见季度。"
             "前几名用 group_by + top_k。月度折线图用 group_by 指定日期列、time_grain=month、chart=line。"
             "按月拆解类别变化用 group_by=日期列 ID、time_grain=month、series_by=分类列 ID，保留原筛选。"
             "按明细平均用 mean。按单平均用 mean + per_id，直接返回均值，不要自行相除。"
