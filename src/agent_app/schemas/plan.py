@@ -364,10 +364,14 @@ class DslRunIn(Contract):
     basis_card: BasisCard
 
 
+SourceColumns = Annotated[dict[IdStr, ShortStr], Field(max_length=50)]
+
+
 class CodegenIn(OmittableFieldsContract):
     ctx: Context
     plan: PythonIntent
     sdk_version: IdStr
+    source_columns: SourceColumns = None
     business_definitions: Annotated[list[dict[str, str]], Field(max_length=8)] = None
 
 
@@ -393,4 +397,5 @@ class HealIn(OmittableFieldsContract):
     plan: PythonIntent
     previous_candidate: Candidate | None
     failure: Failure
+    source_columns: SourceColumns = None
     business_definitions: Annotated[list[dict[str, str]], Field(max_length=8)] = None

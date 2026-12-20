@@ -39,11 +39,15 @@ async function requestJson<T>(
     sessionId?: string;
     body?: unknown;
     formData?: FormData;
+    trackRun?: boolean;
   } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {};
   if (options.sessionId) {
     headers['X-Session-Id'] = options.sessionId;
+  }
+  if (options.trackRun) {
+    headers['X-Run-Lifetime'] = 'event-stream';
   }
   let body: BodyInit | undefined;
   if (options.formData) {
@@ -258,11 +262,13 @@ export function submitRun(
     question: string;
     dataset_ids: string[];
     thread_id?: string;
+    agent_loop?: true;
+    deep_review?: true;
     authorize_python?: boolean;
     rag_enabled?: boolean;
   },
 ): Promise<{ run_id: string; session_id: string; thread_id: string; status: string; guidance?: string }> {
-  return requestJson('/api/runs', { method: 'POST', sessionId, body });
+  return requestJson('/api/runs', { method: 'POST', sessionId, body, trackRun: true });
 }
 
 export function submitRowFollowup(
@@ -277,7 +283,7 @@ export function submitRowFollowup(
     question?: string;
   },
 ): Promise<{ run_id: string; session_id: string; thread_id: string; status: string; route: string }> {
-  return requestJson('/api/runs/row-followup', { method: 'POST', sessionId, body });
+  return requestJson('/api/runs/row-followup', { method: 'POST', sessionId, body, trackRun: true });
 }
 
 export function cancelRun(
@@ -302,6 +308,7 @@ export function resumeClarification(
 ): Promise<{ run_id: string; session_id: string; thread_id: string; interrupt_id: string; status: string }> {
   return requestJson(`/api/threads/${encodeURIComponent(threadId)}/resume`, {
     method: 'POST',
+    trackRun: true,
     sessionId,
     body,
   });
@@ -369,6 +376,7 @@ export function replayRun(
 ): Promise<{ run_id: string; parent_run_id: string; status: string }> {
   return requestJson(`/api/runs/${encodeURIComponent(runId)}/replay`, {
     method: 'POST',
+    trackRun: true,
     sessionId,
   });
 }
@@ -420,6 +428,7 @@ export function subscribeRunEvents(
   let consecutiveErrors = 0;
 
   const handleMessage = (raw: MessageEvent) => {
+    if (closed) return;
     try {
       const parsed = JSON.parse(raw.data) as RunEventRecord;
       consecutiveErrors = 0;
@@ -463,7 +472,7 @@ export function subscribeRunEvents(
     if (source.readyState === EventSource.CLOSED || consecutiveErrors >= 3) {
       closed = true;
       source.close();
-      callbacks.onError('事件流连接已断开，已保留收到的阶段进度。');
+      callbacks.onError('进度连接已断开。所有页面断线满 30 秒后，系统将尝试取消未完成的网页任务。');
     }
   };
 

@@ -2405,6 +2405,33 @@ textarea:disabled {
   overflow: hidden;
 }
 
+.dp-replay-button {
+  align-self: flex-start;
+}
+
+.dp-replay {
+  padding: 0;
+  color: var(--dp-ink);
+}
+
+.dp-replay:not([open]) {
+  display: none;
+}
+
+.dp-replay::backdrop {
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(6px);
+}
+
+.dp-replay .dp-modal-body {
+  overscroll-behavior: contain;
+  flex: 1 1 auto;
+}
+
+.dp-replay .dp-inv-summary {
+  white-space: pre-line;
+}
+
 .dp-modal-head {
   padding: 16px 20px;
   border-bottom: 1px solid var(--dp-hairline);

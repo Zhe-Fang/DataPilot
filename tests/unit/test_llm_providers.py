@@ -418,13 +418,18 @@ def test_vague_time_clarification_resumes_with_anchored_dates(harness):
         assert detail["manifest"]["metrics"][0]["canonical_value"] == "26"
 
 
-def test_interactive_filtered_scalar_has_empty_rows_boundary():
+def _filtered_scalar():
     proposed = _dsl_plan()
     proposed["steps"][0]["inputs"] = ["scope"]
     proposed["steps"].insert(0, {
         "id": "scope", "op": "filter", "inputs": ["custom_sales"], "columns": [],
         "options": {"filters": [{"column_id": "c01", "operator": "gte", "value": "2026-03-12"}]},
     })
+    return proposed
+
+
+def test_interactive_filtered_scalar_has_empty_rows_boundary():
+    proposed = _filtered_scalar()
     offline, _ = parse_plan_proposal(proposed)
     interactive, _ = parse_plan_proposal(proposed, allow_table_overview=True)
     assert offline.boundary is None
@@ -433,6 +438,43 @@ def test_interactive_filtered_scalar_has_empty_rows_boundary():
         "outcome": {"status": "empty", "reason_code": "no_matching_rows"},
     }
     assert interactive.result.fields[0].nullable is True
+
+
+@pytest.mark.parametrize(("target", "observed", "reason"), [
+    ("totals", "total", "empty_rows"),
+    ("scope", None, "no_matching_rows"),
+    ("scope", "total", "empty_rows"),
+])
+def test_filtered_scalar_uses_host_guard_for_explicit_empty_rows(target, observed, reason):
+    proposed = _filtered_scalar()
+    proposed["boundary"] = {
+        "when": "empty_rows", "step_id": target, "observed_field": observed,
+        "outcome": {"status": "refused", "reason_code": reason},
+    }
+    with pytest.raises(PlanValidationError, match="boundary.outcome"):
+        parse_plan_proposal(proposed)
+    expected, _ = parse_plan_proposal(_filtered_scalar(), allow_table_overview=True)
+    actual, _ = parse_plan_proposal(proposed, allow_table_overview=True)
+    assert actual == expected and actual.boundary.step_id == "scope"
+
+
+@pytest.mark.parametrize("variant", ["no_filter", "count", "unknown_step", "other_rule", "extra", "bad_query"])
+def test_auto_empty_guard_does_not_mask_other_errors(variant):
+    proposed = _dsl_plan() if variant == "no_filter" else _filtered_scalar()
+    proposed["boundary"] = {
+        "when": "no_filing_at_cutoff" if variant == "other_rule" else "empty_rows",
+        "step_id": "unknown" if variant == "unknown_step" else "totals",
+        "observed_field": None,
+        "outcome": {"status": "refused", "reason_code": "empty_rows"},
+    }
+    if variant == "count":
+        proposed["steps"][-1]["options"]["aggregations"][0].update(reducer="count", count_mode="non_null")
+    if variant == "extra":
+        proposed["boundary"]["outcome"]["unexpected"] = True
+    if variant == "bad_query":
+        proposed["steps"][-1]["options"]["aggregations"][0]["reducer"] = "unknown"
+    with pytest.raises(PlanValidationError, match="reducer" if variant == "bad_query" else "boundary.outcome"):
+        parse_plan_proposal(proposed, allow_table_overview=True)
 
 
 @pytest.mark.parametrize(("failure", "expected", "offending_id"), [

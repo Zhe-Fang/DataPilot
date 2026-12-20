@@ -13,7 +13,7 @@ from functools import partial
 from itertools import islice
 from pathlib import Path
 from queue import SimpleQueue
-from threading import Condition, Event, Lock, Thread, get_ident
+from threading import Condition, Event, Lock, Thread, Timer, get_ident
 from time import monotonic
 from typing import Any, TypedDict, get_args
 from uuid import uuid4
@@ -61,6 +61,9 @@ from .schemas import (
     BoundedText, ClarificationOption, ClarificationPrompt, ClarificationResponse, DatasetPointer,
     InvestigationReport, RowFollowupRequest, SessionSummary, TurnMemory,
 )
+
+
+STREAM_GRACE_SEC = 30.0
 
 
 class ExecutionSlotBusyError(RuntimeError):
@@ -186,6 +189,14 @@ class _Job:
     sealed: bool = False
     cleanup_confirmed: bool = True
     pending_narration: dict[str, Any] | None = None
+    stream_bound: bool = False
+    viewers: int = 0
+    disconnect_timer: Timer | None = None
+
+    def clear_disconnect_timer(self) -> None:
+        if self.disconnect_timer is not None:
+            self.disconnect_timer.cancel()
+            self.disconnect_timer = None
 
 
 class _CheckpointState(TypedDict, total=False):
@@ -458,6 +469,7 @@ class InteractiveRuntime:
                 self._ready = False
                 self._narration_cancel.set()
                 if self._active is not None and not self._active.sealed:
+                    self._active.clear_disconnect_timer()
                     self._active.cancel.set()
                 worker = self._worker_thread
                 with self._command_lock:
@@ -761,6 +773,14 @@ class InteractiveRuntime:
         future.set_result(reply)
         return RunHandle(run_id, future, guidance=reply)
 
+    @property
+    def agent_loop_available(self) -> bool:
+        settings = getattr(self.planner, "settings", None)
+        return self._investigation_proposer is not None or bool(
+            getattr(self.planner, "client", None) is not None and settings
+            and settings.enabled and settings.use_tool_calling
+        )
+
     def submit_run(
         self, session_id: str, thread_id: str | None = None, *, question: str,
         dataset_records: Sequence[DatasetRecord | DatasetPointer] | None = None,
@@ -771,7 +791,15 @@ class InteractiveRuntime:
         rag_enabled: bool = False,
         authorize_python: bool = False,
         replay_plan: PlanOut | PythonIntent | None = None,
+        agent_loop: bool = False,
+        deep_review: bool = False,
     ) -> RunHandle:
+        if deep_review and not agent_loop:
+            raise ValueError("深度审查需要同时开启 Agent Loop")
+        if agent_loop and not self.agent_loop_available:
+            raise ValueError("Agent Loop 需要启用模型和工具调用")
+        if agent_loop and (parent_run_id or replay_plan):
+            raise ValueError("Agent Loop 不能覆盖冻结的重放计划")
         question = _QUESTION.validate_python(question)
         refs = None if dataset_records is None else tuple(
             self._pointer(item) if isinstance(item, DatasetRecord) else DatasetPointer.model_validate(item)
@@ -796,7 +824,7 @@ class InteractiveRuntime:
                 registered_refs = summary.active_datasets
             if authorize_python:
                 authorized_python_approvals = frozenset({f"approval_{job.run_id}"})
-            can_investigate = (
+            can_investigate = agent_loop or (
                 replay_plan is None
                 and parent_run_id is None
                 and is_investigation_question(question)
@@ -844,7 +872,9 @@ class InteractiveRuntime:
                     if can_investigate:
                         return self._launch(
                             job,
-                            lambda: self._run_investigation(job, question, refs, options=options),
+                            lambda: self._run_investigation(
+                                job, question, refs, options=options, agent_loop=agent_loop, deep_review=deep_review,
+                            ),
                         )
                     return self._launch(job, lambda: self._run_graph(job, question, refs, options=options))
                 except BaseException:
@@ -937,12 +967,56 @@ class InteractiveRuntime:
                 job.lease.release()
                 raise
 
+    def _arm_disconnect_timer(self, job: _Job) -> None:
+        """Called under _control, on submission and when the last viewer leaves."""
+        if not job.stream_bound or job.viewers or job.sealed or job.cancel.is_set():
+            return
+
+        def expire() -> None:
+            with self._control:
+                # A cancelled callback may already be waiting on the lock.
+                if self._active is job and job.disconnect_timer is timer and not job.viewers and not job.sealed:
+                    job.disconnect_timer = None
+                    job.cancel.set()
+
+        timer = Timer(STREAM_GRACE_SEC, expire)
+        timer.daemon = True
+        job.disconnect_timer = timer
+        timer.start()
+
+    def bind_run_to_stream(self, run_id: str, *, session_id: str) -> None:
+        """Only the submitting client can opt into cancellation on viewer loss."""
+        with self._control:
+            job = self._active
+            if job and job.run_id == run_id and job.session_id == session_id and not job.stream_bound:
+                job.stream_bound = True
+                self._arm_disconnect_timer(job)
+
+    @contextmanager
+    def watch_run(self, run_id: str, *, session_id: str) -> Iterator[None]:
+        with self._control:
+            job = self._active
+            if job is not None and job.run_id == run_id and job.session_id == session_id:
+                job.viewers += 1
+                job.clear_disconnect_timer()
+            else:
+                job = None
+        try:
+            yield
+        finally:
+            if job is not None:
+                with self._control:
+                    job.viewers -= 1
+                    if self._active is job:
+                        self._arm_disconnect_timer(job)
+
     def cancel_run(self, run_id: str, *, session_id: str) -> bool:
         with self._control:
             self.store.get_run_for_session(run_id, session_id)
             job = self._active
             if job is None or job.run_id != run_id or job.sealed:
                 return False
+            job.clear_disconnect_timer()
             job.cancel.set()
             return True
 
@@ -1019,6 +1093,7 @@ class InteractiveRuntime:
             job.pending_narration = None
             with self._control:
                 with self._events:
+                    job.clear_disconnect_timer()
                     self._active = None
                     if job.cleanup_confirmed:
                         job.lease.release()
@@ -1092,7 +1167,7 @@ class InteractiveRuntime:
         return records
 
     def _load_recent_turns(
-        self, session_id: str, current_run_id: str, records: Sequence[DatasetRecord],
+        self, session_id: str, current_run_id: str, records: Sequence[DatasetRecord], *, agent_loop: bool = False,
     ) -> list[TurnMemory]:
         active_dataset_ids = {record.dataset_id for record in records}
         runs = list(islice((
@@ -1103,11 +1178,20 @@ class InteractiveRuntime:
             and (run["dataset_id"] is None or not active_dataset_ids or run["dataset_id"] in active_dataset_ids)
         ), 6))
         current = {(record.dataset_id, record.version): record.dataset for record in records}
+        expected_refs = [self._pointer(r).model_dump(mode="json") for r in records] if agent_loop else []
         label_cache: dict[tuple[str, int], dict[str, str]] = {}
         turns = []
         for run in reversed(runs):
             question = run["question"][:256]
             kind = run["outcome_kind"]
+            # A loop clarification is stored as guidance but still belongs to its input snapshot.
+            if agent_loop and (kind == "investigation" or run["input_refs_json"] is not None):
+                try:
+                    refs = json.loads(run["input_refs_json"] or "null")
+                except (TypeError, ValueError):
+                    continue
+                if not expected_refs or refs != expected_refs:
+                    continue
             if run["status"] == "FAILED":
                 code = run["error_code"] or "unknown"
                 turns.append(TurnMemory(question=question, status="failed", summary=f"failed({code})"))
@@ -1127,15 +1211,21 @@ class InteractiveRuntime:
                 continue
             if kind == "investigation":
                 inv_summary: str | None = None
+                prior_scalar = None
                 if run["answer_json"]:
                     try:
                         report = InvestigationReport.model_validate_json(run["answer_json"])
+                        if agent_loop and report.agent_loop and run["verification_level"] == "verified_dsl":
+                            scalars = [s for s in report.steps if s.status == "completed" and s.route == "dsl"
+                                       and s.measure and s.output_kind == "scalar" and len(s.metrics) == 1]
+                            if len(scalars) == 1:
+                                prior_scalar = scalars[0]
                         inv_summary = f"多步归因：{report.headline}；{report.summary}"
-                    except ValidationError:
+                    except (ValidationError, ValueError, TypeError):
                         pass
                 summary = inv_summary or "multi_step_investigation"
                 turns.append(TurnMemory(
-                    question=question, status="completed", output_kind="investigation",
+                    question=question, status="completed", output_kind="investigation", prior_scalar=prior_scalar,
                     summary=summary if len(summary) <= 320 else summary[:319] + "…",
                 ))
                 continue
@@ -1346,6 +1436,8 @@ class InteractiveRuntime:
 
     def _run_investigation(
         self, job: _Job, question: str, refs: Sequence[DatasetPointer] | None, *, options: _RunOptions = _RunOptions(),
+        agent_loop: bool = False,
+        deep_review: bool = False,
     ) -> InvestigationOutcome:
         now = datetime.now(UTC).isoformat()
         trace = TraceWriter(self.logs_root, trace_id=f"trace_{uuid4().hex}", run_id=job.run_id)
@@ -1354,7 +1446,7 @@ class InteractiveRuntime:
         summary = self._filter_summary(self._summary_from_snapshot(job.session_id, job.thread_id, snapshot))
         records = self._records(job.session_id, summary.active_datasets if refs is None else refs, latest=refs is None)
         pointers = [self._pointer(record) for record in records]
-        recent_turns = self._load_recent_turns(job.session_id, job.run_id, records)
+        recent_turns = self._load_recent_turns(job.session_id, job.run_id, records, agent_loop=agent_loop)
 
         def emit_stage(state: str, event: str, status: str, payload: dict[str, Any]) -> None:
             self._emit(job.run_id, event, state, status, payload)
@@ -1383,15 +1475,32 @@ class InteractiveRuntime:
             cancel=job.cancel,
             deadline_monotonic=monotonic() + 180.0,
             step_proposer=self._investigation_proposer,
+            agent_loop=agent_loop,
+            deep_review=deep_review,
             codegen_provider=self._graph_options.get("codegen"),
             authorized_python_approvals=options.authorized_python_approvals,
             rag_excerpts=options.rag_excerpts,
             user_preferences=preferences_to_prompt_dict(self.get_workspace_preferences()),
         )
+        if outcome.question_for_user and not self._seal(job):
+            # A question is conversation context, never a verified publication. The reply starts a new run.
+            prompt = outcome.question_for_user
+            self.store.update_run_metadata(
+                job.run_id, outcome_kind="guidance", answer_json=json.dumps(prompt, ensure_ascii=False),
+                input_refs_json=json.dumps([pointer.model_dump(mode="json") for pointer in pointers]),
+            )
+            self.store.finish_run(job.run_id, "SUCCEEDED")
+            self._emit(job.run_id, "terminal", "INVESTIGATE", "SUCCEEDED", {
+                "outcome_kind": "guidance", "guidance": prompt, "agent_loop": True,
+                "model_call_count": outcome.model_call_count,
+            })
+            return outcome
         if outcome.failure is not None or outcome.report is None:
             status = "CANCELLED" if job.cancel.is_set() else "FAILED"
             code = outcome.failure.code if outcome.failure is not None else "SCHEMA_INVALID"
             hint = outcome.failure.hint if outcome.failure is not None else "Investigation failed"
+            if status == "CANCELLED":
+                code, hint = "CANCELLED", "Run cancelled"
             self.store.update_run_metadata(
                 job.run_id, route="investigation", outcome_kind="failure",
                 failure_stage=outcome.failure_stage,
@@ -1413,7 +1522,7 @@ class InteractiveRuntime:
                 "outcome_kind": "failure", "route": "investigation", "reason_code": "CANCELLED",
             })
             return InvestigationOutcome(
-                run_id=job.run_id, failure=Failure(code="CANCELLED", hint="Run cancelled"),
+                run_id=job.run_id, failure=_failure("INVESTIGATE", "CANCELLED", "Run cancelled"),
                 failure_stage="INVESTIGATE", container_triggered=outcome.container_triggered,
                 model_call_count=outcome.model_call_count, dsl_run_count=outcome.dsl_run_count,
                 plan_retry_count=outcome.plan_retry_count,
@@ -1427,6 +1536,7 @@ class InteractiveRuntime:
             verification_level=outcome.report.verification_level,
             outcome_kind="investigation",
             answer_json=outcome.report.model_dump_json(),
+            input_refs_json=json.dumps([pointer.model_dump(mode="json") for pointer in pointers]),
             rag_sources_json=inv_rag_sources_json,
         )
         self.store.finish_run(job.run_id, "SUCCEEDED")

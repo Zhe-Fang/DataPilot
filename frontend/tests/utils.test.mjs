@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { lectureReplay } from '../src/lectureReplay.ts';
 
+import {
+  cancelRun, getRunDetail, replayRun, resumeClarification, submitRowFollowup, submitRun, subscribeRunEvents,
+} from '../src/api.ts';
 import {
   buildExportChartSvg,
   pickDefaultChartType,
@@ -8,7 +13,9 @@ import {
   shouldUseHorizontalBar,
 } from '../src/chartExport.ts';
 import {
+  agentLoopFlags,
   buildFollowupSuggestions,
+  buildInvestigationLinePlot,
   extractGuidanceSuggestions,
   formatWanNumber,
   friendlyReasonHint,
@@ -19,6 +26,34 @@ import {
   resolveImportOptionsSubmission,
   resolveTableColumnScaling,
 } from '../src/utils.ts';
+
+test('the local lecture replay links its cited totals to matching team results', () => {
+  const snapshot = JSON.parse(readFileSync(new URL('../../reports/v2/results.json', import.meta.url), 'utf8'));
+  const saved = snapshot.lectures.tasks.find((task) => task.id === 'Q3');
+  assert.equal(lectureReplay.goal, saved.question);
+  for (const [key, value] of Object.entries(saved.final)) {
+    assert.deepEqual(lectureReplay[key], value, key);
+  }
+  assert.equal(lectureReplay.review_status, saved.review_status);
+  assert.deepEqual(
+    lectureReplay.steps.map(({ step_index, table_rows }) => [step_index, table_rows]),
+    saved.steps.map(({ step_index, table_rows }) => [step_index, table_rows]),
+  );
+  assert.equal(lectureReplay.agent_loop, true);
+  assert.equal(lectureReplay.review_status, 'passed');
+  const steps = new Map(lectureReplay.steps.map((step) => [step.step_index, step]));
+  for (const finding of lectureReplay.findings) {
+    for (const ref of finding.evidence_steps) assert.equal(steps.get(ref)?.status, 'completed');
+  }
+  const [totalRef, teamRef] = lectureReplay.findings.at(-1).evidence_steps;
+  const totals = steps.get(totalRef).table_rows;
+  const teams = steps.get(teamRef).table_rows;
+  assert.deepEqual(totals.map((row) => row.sum), [412, 463]);
+  for (const { month, sum } of totals) {
+    assert.equal(teams.filter((row) => row.month === month).reduce((n, row) => n + row.sum, 0), sum);
+  }
+  assert.match(lectureReplay.summary, /增加 51 人次/);
+});
 
 test('the composer recognizes only standalone greetings and help', () => {
   for (const question of ['你好！', '  「您好」 ', '在吗？', 'HI', 'Hello 👋', '帮助', '怎么用', '你能做什么？']) {
@@ -418,4 +453,101 @@ test('buildFollowupSuggestions does not collide column IDs across multiple datas
   });
   assert.equal(chips.some((c) => c.includes('汇总「channel」')), false);
   assert.ok(chips.some((c) => c.includes('汇总「revenue_cny」')), `expected revenue_cny in ${JSON.stringify(chips)}`);
+});
+
+test('V2 line chart retains audited order, exact amounts and zero without filling gaps', () => {
+  const step = {
+    status: 'completed',
+    line_chart: { x: '月份', y: '收费' },
+    table_columns: ['月份', '收费'],
+    table_rows: [{ 月份: '2026-09', 收费: '140.00' }, { 月份: '2026-10', 收费: 0 }],
+    table_units: { 收费: 'CNY' },
+  };
+  assert.deepEqual(buildInvestigationLinePlot(step), {
+    type: 'line', x: '月份', y: '收费', unit: 'CNY', points: step.table_rows,
+  });
+  for (const change of [
+    { line_chart: undefined },
+    { status: 'failed' },
+    { line_chart: { x: '月份', y: '成本' } },
+    { table_rows: step.table_rows.slice(0, 1) },
+    { table_rows: [step.table_rows[0], { 月份: '2026-10', 收费: null }, { 月份: '2026-11', 收费: 42 }] },
+    { table_rows: [step.table_rows[0], { 月份: null, 收费: 45 }] },
+  ]) {
+    assert.equal(buildInvestigationLinePlot({ ...step, ...change }), null);
+  }
+});
+
+test('deep review only applies to explicit Agent Loop composer requests', async (t) => {
+  const bodies = [];
+  t.mock.method(globalThis, 'fetch', async (_, init) => {
+    bodies.push(JSON.parse(init.body));
+    return Response.json({ run_id: 'r' });
+  });
+  const question = { question: '平均费用是多少？', dataset_ids: ['work_orders'], authorize_python: false };
+  for (const mode of ['off', 'standard', 'review']) {
+    await submitRun('s', { ...question, ...agentLoopFlags(mode, true, question.question) });
+  }
+  assert.deepEqual(bodies, [
+    question, { ...question, agent_loop: true }, { ...question, agent_loop: true, deep_review: true },
+  ]);
+  assert.deepEqual(agentLoopFlags('review', true, undefined), {});
+  assert.deepEqual(agentLoopFlags('review', true, '你好！'), {});
+  assert.deepEqual(agentLoopFlags('review', false, question.question), {});
+  assert.deepEqual(agentLoopFlags('review', undefined, question.question), {});
+});
+
+test('only web run submissions opt into event stream lifetime', async (t) => {
+  const seen = [];
+  t.mock.method(globalThis, 'fetch', async (path, init) => {
+    seen.push([init.method, path, init.headers['X-Session-Id'], init.headers['X-Run-Lifetime']]);
+    return Response.json({ run_id: 'r' });
+  });
+  await submitRun('s', { question: 'q', dataset_ids: ['d'] });
+  await submitRowFollowup('s', { run_id: 'r', artifact_id: 'a' });
+  await resumeClarification('s', 't', { interrupt_id: 'i' });
+  await replayRun('s', 'r');
+  await cancelRun('s', 'r');
+  await getRunDetail('s', 'r');
+  assert.deepEqual(seen, [
+    ['POST', '/api/runs', 's', 'event-stream'],
+    ['POST', '/api/runs/row-followup', 's', 'event-stream'],
+    ['POST', '/api/threads/t/resume', 's', 'event-stream'],
+    ['POST', '/api/runs/r/replay', 's', 'event-stream'],
+    ['POST', '/api/runs/r/cancel', 's', undefined],
+    ['GET', '/api/runs/r', 's', undefined],
+  ]);
+});
+
+test('a closed event stream ignores late events and reports disconnection only once', () => {
+  const original = globalThis.EventSource;
+  let source;
+  globalThis.EventSource = class extends EventTarget {
+    static CLOSED = 2;
+    constructor() { super(); source = this; }
+    close() { this.readyState = 2; }
+  };
+  try {
+    const received = [];
+    const errors = [];
+    subscribeRunEvents('s', 'r', 0, {
+      onEvent: (event) => received.push(event.event_seq),
+      onError: (message) => errors.push(message),
+      onDone: () => {},
+    });
+    const emit = (seq) => source.dispatchEvent(new MessageEvent('stage', {
+      data: JSON.stringify({ event_seq: seq, event_type: 'stage' }),
+    }));
+    emit(1);
+    source.close();
+    source.onerror();
+    source.onerror();
+    emit(2);
+    assert.deepEqual(received, [1]);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /30 秒.*取消/);
+  } finally {
+    if (original === undefined) delete globalThis.EventSource;
+    else globalThis.EventSource = original;
+  }
 });

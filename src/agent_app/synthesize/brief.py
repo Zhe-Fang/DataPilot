@@ -1,8 +1,7 @@
 """Deterministic audited Markdown and printable HTML brief renderer.
 
-Zero LLM calls and zero unverified figures: every value is rendered directly
-from verified publication artifacts (`manifest.json`, `answer.json`,
-`table.json`, or `investigation.json`).
+Renders saved results without calling a model. Execution checks apply to the
+underlying computations, not to the interpretation or hypotheses.
 """
 
 from __future__ import annotations
@@ -27,6 +26,16 @@ def _md_escape(value: Any) -> str:
         return "是" if value else "否"
     text = json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
     return text.replace("|", "\\|").replace("\r\n", " ").replace("\n", " ").strip() or "—"
+
+
+def _investigation_headings(inv: Mapping[str, Any]) -> tuple[str, str]:
+    source = inv.get("summary_source")
+    if source == "direct":
+        return "模型分析（数值与结论未经逐句核验）", "分析发现"
+    labels = {"model": "AI 解读", "partial": "AI 解读（部分采用）", "fallback": "程序生成的计算摘要"}
+    if source in labels:
+        return labels[source], "计算事实"
+    return "分析摘要", "关键归因发现"
 
 
 def _trust_label(level: str | None, *, is_investigation: bool = False, steps: Sequence[Mapping[str, Any]] = ()) -> str:
@@ -100,23 +109,29 @@ def _render_markdown_brief(detail: Mapping[str, Any], table_page: Mapping[str, A
         badge = _trust_label(detail.get("verification_level"), is_investigation=True, steps=steps)
         lines.append(f"# {inv.get('headline') or question}")
         lines.append("")
-        lines.append(f"> **验证级别**：{badge}  ")
+        lines.append(f"> **计算步骤**：{badge}  ")
         lines.append(f"> **分析问题**：{question}  ")
         lines.append(f"> **运行编号**：`{run_id}` · **生成时间**：`{finished}`")
         lines.append("")
-        lines.append("## 核心结论")
+        summary_heading, findings_heading = _investigation_headings(inv)
+        lines.append(f"## {summary_heading}")
         lines.append("")
         lines.append(str(inv.get("summary") or ""))
         lines.append("")
 
         findings = inv.get("findings") or []
         if findings:
-            lines.append("## 关键归因发现")
+            lines.append(f"## {findings_heading}")
             lines.append("")
             for idx, item in enumerate(findings, 1):
                 cites = item.get("evidence_steps") or []
                 cite_txt = f"（依据：步骤 {', '.join(str(c) for c in cites)}）" if cites else ""
                 lines.append(f"{idx}. {item.get('claim', '')}{cite_txt}")
+            lines.append("")
+
+        if hypotheses := inv.get("hypotheses"):
+            lines.extend(["## 待验证假设", ""])
+            lines.extend(f"- {html.escape(_md_escape(item))}" for item in hypotheses)
             lines.append("")
 
         recommendations = inv.get("recommendations") or []
@@ -147,7 +162,7 @@ def _render_markdown_brief(detail: Mapping[str, Any], table_page: Mapping[str, A
             lines.append("")
 
         if steps:
-            lines.append("## 已验核探索步骤")
+            lines.append("## 探索步骤")
             lines.append("")
             for step in steps:
                 route_tag = "沙箱 Python 审计" if step.get("route") == "python" else "已验核 DSL"
@@ -305,7 +320,8 @@ def _render_html_brief(detail: Mapping[str, Any], table_page: Mapping[str, Any] 
         steps = inv.get("steps") or []
         title = str(inv.get("headline") or question)
         badge = _trust_label(detail.get("verification_level"), is_investigation=True, steps=steps)
-        sections.append(f"<section><h2>核心结论</h2><p>{html.escape(str(inv.get('summary') or ''))}</p></section>")
+        summary_heading, findings_heading = _investigation_headings(inv)
+        sections.append(f"<section><h2>{summary_heading}</h2><p>{html.escape(str(inv.get('summary') or ''))}</p></section>")
 
         findings = inv.get("findings") or []
         if findings:
@@ -318,7 +334,11 @@ def _render_html_brief(detail: Mapping[str, Any], table_page: Mapping[str, Any] 
                     else ""
                 )
                 items.append(f"<li>{html.escape(str(item.get('claim', '')))}{cite_html}</li>")
-            sections.append(f"<section><h2>关键归因发现</h2><ol>{''.join(items)}</ol></section>")
+            sections.append(f"<section><h2>{findings_heading}</h2><ol>{''.join(items)}</ol></section>")
+
+        if hypotheses := inv.get("hypotheses"):
+            li = "".join(f"<li>{html.escape(str(item))}</li>" for item in hypotheses)
+            sections.append(f"<section><h2>待验证假设</h2><ul>{li}</ul></section>")
 
         rag_sources = inv.get("rag_sources") or detail.get("rag_sources") or []
         if rag_sources:
@@ -366,7 +386,7 @@ def _render_html_brief(detail: Mapping[str, Any], table_page: Mapping[str, Any] 
                     f' <span class="badge-sub">{html.escape(route_tag)}</span></h3>'
                     f'<div class="meta">{"".join(meta_lines)}</div>{tbl_html}</div>'
                 )
-            sections.append(f"<section><h2>已验核探索步骤</h2>{''.join(step_blocks)}</section>")
+            sections.append(f"<section><h2>探索步骤</h2>{''.join(step_blocks)}</section>")
     else:
         title = question
         badge = _trust_label(detail.get("verification_level"))
@@ -474,13 +494,13 @@ def _render_html_brief(detail: Mapping[str, Any], table_page: Mapping[str, Any] 
 <body>
 <article class="sheet">
   <header>
-    <div class="badge">{html.escape(badge)}</div>
+    <div class="badge">{"计算步骤 · " if isinstance(inv, Mapping) else ""}{html.escape(badge)}</div>
     <h1>{html.escape(title)}</h1>
     <div class="sub">问题：{html.escape(question)} · 运行编号：<code>{html.escape(run_id)}</code> · 时间：<code>{html.escape(finished)}</code></div>
   </header>
   {"".join(sections)}
   <footer>
-    <span>DataPilot · 确定性审计分析简报（零无证数字）</span>
+    <span>DataPilot · {"多步分析简报" if isinstance(inv, Mapping) else "确定性审计分析简报（零无证数字）"}</span>
     <span>run_id: {html.escape(run_id)}</span>
   </footer>
 </article>

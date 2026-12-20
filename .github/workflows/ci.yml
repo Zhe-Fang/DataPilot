@@ -32,6 +32,9 @@ jobs:
       - name: Sync dependencies
         run: uv sync --frozen --dev
 
+      - name: Check V2 replay against saved reports and synthetic input tables
+        run: uv run --frozen python reports/v2/verify.py
+
       - name: Run offline unit test suite
         env:
           AGENT_LLM_ENABLED: "false"

@@ -21,6 +21,7 @@ from agent_app.llm import (
     build_budget_config,
     verify_grounded_numbers,
 )
+from agent_app.llm.narrator import _grounded_summary
 from agent_app.schemas import Candidate
 from agent_app.schemas.plan import OutputSpec, ResultField
 from agent_app.storage.db import RunStore
@@ -160,6 +161,58 @@ def test_varied_stat_field_names(mean, median):
     assert not verify_grounded_numbers("上海单笔均值 2720 元、中位数 2760 元", ctx)
     assert verify_grounded_numbers(f"上海 {mean} 2760 CNY，{median} 2720 CNY", ctx)
     assert not verify_grounded_numbers(f"上海 {mean} 2720 CNY，{median} 2760 CNY", ctx)
+
+
+def _filtered_sales(*, exclude_store=False, exclude_refunds=False):
+    filters = [
+        {"column_id": "store_id", "operator": "ne" if exclude_store else "eq", "value": "001"},
+        {"column_id": "order_date", "operator": "gte", "value": "2026-02-01"},
+        {"column_id": "order_date", "operator": "lte", "value": "2026-03-31"},
+    ]
+    if exclude_refunds:
+        filters.append({"column_id": "is_refunded", "operator": "eq", "value": False})
+    return {
+        "question": "对比002店，2026-02-03的销售额是否为999元？",
+        "basis_card": {"filters": filters},
+        "column_labels": {"c01": "store_id", "c06": "is_refunded"},
+        "metrics": [{"metric_id": "total_sales_cny", "canonical_value": "120.30",
+                     "unit": "CNY", "row_count": 2}],
+    }
+
+
+def test_filtered_scalar_numbers_are_role_bound():
+    ctx = _filtered_sales()
+    good = "001店在2026-02-01至2026-03-31期间的销售额合计为120.30元（含退款订单）。"
+    assert _grounded_summary(good, ctx) == good
+    assert verify_grounded_numbers("001店销售额120.30元，仅针对001店。", ctx)
+    assert verify_grounded_numbers("门店001销售额120.30元。", ctx)
+    assert verify_grounded_numbers("店号为001，销售额合计120.30元。", ctx)
+    for wrong in ["002店", "门店002", "1店", "排除001店", "001店以外", "0001店"]:
+        assert not verify_grounded_numbers(good.replace("001店", wrong), ctx)
+    assert not verify_grounded_numbers(good.replace("2026-03-31", "2026-02-01"), ctx)
+    for wrong in ["2026-02-03至2026-03-31", "2026-03-31至2026-02-01", "2026-01-01至2026-03-31"]:
+        assert not verify_grounded_numbers(good.replace("2026-02-01至2026-03-31", wrong), ctx)
+    for wrong in ["1元", "2元", "120.31元", "120.30美元", "999元", "120.30%"]:
+        assert not verify_grounded_numbers(good.replace("120.30元", wrong), ctx)
+    assert not verify_grounded_numbers("001店退款金额120.30元", ctx)
+    assert not verify_grounded_numbers("001店利润120.30元", ctx)
+    assert not verify_grounded_numbers(good, _filtered_sales(exclude_store=True))
+    assert verify_grounded_numbers("排除001店后，销售额合计120.30元（含退款订单）。",
+                                   _filtered_sales(exclude_store=True))
+
+
+def test_scalar_scope_is_not_an_order_count():
+    ctx = _filtered_sales(exclude_refunds=True)
+    body = "在排除退款订单后，001店销售额为120.30 CNY"
+    text = body + "，共涉及2笔订单。"
+    assert not verify_grounded_numbers(text, ctx)
+    assert _grounded_summary(text, ctx) == body + "。"
+    assert _grounded_summary(text.replace("120.30", "999"), ctx) is None
+    assert _grounded_summary(text.replace("001店", "002店"), ctx) is None
+    assert _grounded_summary(text.replace("排除", "包含"), ctx) is None
+    assert _grounded_summary(text, _filtered_sales()) is None
+    assert not verify_grounded_numbers("001店销售额为120.30元（含退款订单）", ctx)
+    assert _grounded_summary("001店，共涉及2笔订单。", ctx) is None
 
 
 def test_scalar_multi_metric_attribution():

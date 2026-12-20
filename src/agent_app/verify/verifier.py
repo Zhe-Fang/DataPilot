@@ -995,21 +995,23 @@ def _publication(
         raise
 
 
-def verify_and_publish(
-    run_outcome: DslRunOutcome,
-    *,
-    validated: ValidatedPlan,
-    dataset_records: Sequence[DatasetRecord],
-    published_root: Path,
-    store: RunStore,
-    check_budget: Callable[[], None] | None = None,
-    commit_publication: bool = True,
-    rag_sources: Sequence[str] | None = None,
-) -> VerifiedBundle:
-    run_id = run_outcome.run_id
-    with _publication(
-        run_id, published_root, store, check_budget, commit_publication=commit_publication,
-    ) as (destination, prepare):
+@dataclass(frozen=True)
+class AuditedDslResult:
+    manifest: ResultManifest
+    step_audit: list[dict]
+    frozen: tuple[tuple[Dataset, int], ...]
+    kind: Literal["scalar", "table", "chart", "decision"]
+    scalar: dict | None
+    table: dict | None
+    chart: dict | None
+
+
+def audit_dsl_result(
+    run_outcome: DslRunOutcome, validated: ValidatedPlan, dataset_records: Sequence[DatasetRecord],
+    *, rag_sources: Sequence[str] | None = None,
+) -> AuditedDslResult:
+    """Check an execution without publishing intermediate investigation artifacts."""
+    try:
         if run_outcome.plan_sha256 != validated.plan_sha256:
             raise VerificationError("INVARIANT_VIOLATION", "Executed plan hash does not match the plan being published")
         outputs = run_outcome.outputs
@@ -1027,8 +1029,32 @@ def verify_and_publish(
         elif effective_kind == "table":
             table = _audit_table(validated, summary, outputs["table.json"])
         else:
-            chart = _audit_chart(spec, summary, outputs, run_id, validated.step_schemas[spec.source])
+            chart = _audit_chart(spec, summary, outputs, run_outcome.run_id, validated.step_schemas[spec.source])
         _audit_step_audit_consistency(validated, step_audit, table=table, scalar=scalar)
+    except (ValidationError, OutputRejected) as exc:
+        raise VerificationError("SCHEMA_INVALID", "Result artifacts failed schema validation") from exc
+    return AuditedDslResult(manifest, step_audit, frozen, effective_kind, scalar, table, chart)
+
+
+def verify_and_publish(
+    run_outcome: DslRunOutcome,
+    *,
+    validated: ValidatedPlan,
+    dataset_records: Sequence[DatasetRecord],
+    published_root: Path,
+    store: RunStore,
+    check_budget: Callable[[], None] | None = None,
+    commit_publication: bool = True,
+    rag_sources: Sequence[str] | None = None,
+) -> VerifiedBundle:
+    run_id = run_outcome.run_id
+    with _publication(
+        run_id, published_root, store, check_budget, commit_publication=commit_publication,
+    ) as (destination, prepare):
+        audit = audit_dsl_result(run_outcome, validated, dataset_records, rag_sources=rag_sources)
+        outputs = run_outcome.outputs
+        manifest, step_audit, frozen = audit.manifest, audit.step_audit, audit.frozen
+        scalar, table, chart, effective_kind = audit.scalar, audit.table, audit.chart, audit.kind
 
         files = {name: item.data for name, item in outputs.items() if name != "result.json"}
         files["manifest.json"] = _canonical_json(manifest.model_dump(mode="json"))

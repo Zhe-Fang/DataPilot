@@ -32,8 +32,10 @@ def build_planner_tools(*, allow_python: bool = False, allow_refine: bool = Fals
                         "boundary": {
                             "type": "object",
                             "description": (
-                                "Optional boundary rule (omit if not needed; e.g. empty_rows, "
-                                "zero_average_equity, or no_filing_at_cutoff)."
+                                "Optional rule. In interactive queries omit empty_rows for filtered scalar sums. "
+                                "If explicit, empty_rows targets the filter, observed_field=null, "
+                                "outcome={status:empty,reason_code:no_matching_rows}. "
+                                "Other triggers: zero_average_equity, no_filing_at_cutoff."
                             ),
                         },
                     },
@@ -149,19 +151,28 @@ def build_investigator_tools(*, allow_python: bool = False) -> list[dict[str, An
                 "name": "conclude_investigation",
                 "description": (
                     "Finish the investigation after >=1 verified step and synthesize a grounded "
-                    "Chinese executive conclusion citing exact verified step numbers."
+                    "Chinese executive conclusion citing exact verified step numbers. When evidence is present, "
+                    "use its whole {{ev_...}} references in summary and claims, without restating figures."
                 ),
                 "parameters": {
                     "type": "object",
                     "properties": {
                         "headline": {"type": "string", "description": "Concise Chinese executive headline."},
-                        "summary": {"type": "string", "description": "Natural Chinese business analysis paragraph."},
+                        "summary": {
+                            "type": "string",
+                            "description": "有 evidence 时每句引用一个完整占位符，如 整体看，{{ev_1_1}}。"
+                                           "分组看，{{ev_2_1}}。只使用实际返回的引用，不手写数字，不推断因果。",
+                        },
+                        "hypotheses": {
+                            "type": "array", "items": {"type": "string"}, "maxItems": 3,
+                            "description": "待验证的可能原因及核查方式。没有依据时留空，不写数字。",
+                        },
                         "findings": {
                             "type": "array",
                             "items": {
                                 "type": "object",
                                 "properties": {
-                                    "claim": {"type": "string"},
+                                    "claim": {"type": "string", "description": "有 evidence 时只填完整占位符，如 {{ev_2_1}}。"},
                                     "evidence_steps": {"type": "array", "items": {"type": "integer"}},
                                 },
                                 "required": ["claim", "evidence_steps"],

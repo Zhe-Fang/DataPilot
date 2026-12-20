@@ -17,6 +17,7 @@ export interface HealthStatus {
   active_run_id: string | null;
   rag_available: boolean;
   rag_enabled_default: boolean;
+  agent_loop_available?: boolean;
   mcp_endpoint: string;
   mcp_tools: string[];
   llm?: LlmPublicInfo;
@@ -241,6 +242,8 @@ export interface InvestigationStepResult {
   table_columns: string[];
   table_rows: Record<string, unknown>[];
   table_units: Record<string, string>;
+  line_chart?: { x: string; y: string } | null;
+  top_k?: number | null;
   row_count: number;
   elapsed_ms: number;
   error_code?: string | null;
@@ -251,10 +254,16 @@ export interface InvestigationFinding {
   evidence_steps: number[];
 }
 
+export type AgentLoopMode = 'off' | 'standard' | 'review';
+
 export interface InvestigationReport {
+  agent_loop?: boolean;
+  review_status?: 'passed' | 'unsure' | 'kept' | 'revised' | 'unavailable' | null;
   goal: string;
   headline: string;
   summary: string;
+  summary_source?: 'model' | 'partial' | 'fallback' | 'direct' | null;
+  hypotheses?: string[];
   grounded: boolean;
   verification_level?: 'verified_dsl' | 'sandbox_audited';
   findings: InvestigationFinding[];

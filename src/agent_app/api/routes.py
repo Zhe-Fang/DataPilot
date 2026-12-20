@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from anyio import create_task_group, to_thread
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.concurrency import contextmanager_in_threadpool
 from pydantic import Field
 from starlette.responses import StreamingResponse
 
@@ -72,6 +73,8 @@ class UpdateDatasetOptions(Contract):
 
 class NewRun(Contract):
     question: Text
+    agent_loop: bool = False
+    deep_review: bool = False
     dataset_ids: Annotated[list[IdStr], Field(max_length=2)] | None = None
     thread_id: BoundedText | None = None
     authorize_python: bool = False
@@ -198,6 +201,11 @@ def _pending(store: RunStore, session_id: str, thread_id: str | None, *, source_
     return None
 
 
+def _bind_web_run(request: Request, runtime: InteractiveRuntime, run_id: str, session_id: str) -> None:
+    if request.headers.get("X-Run-Lifetime") == "event-stream":
+        runtime.bind_run_to_stream(run_id, session_id=session_id)
+
+
 def _run_response(run_id: str, session_id: str, thread_id: str, **extra) -> dict:
     return {"run_id": run_id, "session_id": session_id, "thread_id": thread_id, "status": "RUNNING", **extra}
 
@@ -211,6 +219,7 @@ def health(request: Request):
     return {
         "status": "ok", "ready": runtime.ready if runtime is not None else False,
         "image_id": runtime.image_id if runtime is not None else request.app.state.image_id,
+        "agent_loop_available": bool(runtime and runtime.agent_loop_available),
         "slot_busy": busy, "active_run_id": active_run_id, "rag_available": rag_available, "rag_enabled_default": False,
         "mcp_endpoint": f"{str(request.base_url).rstrip('/')}/mcp" if mcp_enabled else None,
         "mcp_tools": ["profile_dataset", "run_dsl_metric", "list_financial_metrics"] if mcp_enabled else [],
@@ -500,11 +509,13 @@ def submit_run(body: NewRun, request: Request, runtime: Runtime):
         raise APIError(503, "INFRA_ERROR", "Offline dictionary RAG is not loaded")
     handle = runtime.submit_run(
         session_id, thread_id, question=body.question, dataset_records=pointers,
-        authorize_python=body.authorize_python, rag_enabled=body.rag_enabled,
+        authorize_python=body.authorize_python, rag_enabled=body.rag_enabled, agent_loop=body.agent_loop,
+        deep_review=body.deep_review,
     )
     if handle.guidance is not None:
         return _run_response(handle.run_id, session_id, thread_id, status="SUCCEEDED",
                              outcome_kind="guidance", guidance=handle.guidance)
+    _bind_web_run(request, runtime, handle.run_id, session_id)
     return _run_response(handle.run_id, session_id, thread_id)
 
 
@@ -521,13 +532,15 @@ def row_followup(body: NewRowFollowup, request: Request, runtime: Runtime):
     store.get_run_for_session(body.run_id, session_id)
     thread_id = _thread_id(_session(store, session_id), body.thread_id, store)
     handle = runtime.submit_row_followup(session_id, thread_id, followup)
+    _bind_web_run(request, runtime, handle.run_id, session_id)
     return _run_response(handle.run_id, session_id, thread_id, route="row_followup")
 
 
 class _EventStream(StreamingResponse):
     """Stop the synchronous subscription promptly on ASGI disconnect."""
 
-    def __init__(self, events, stop: Event):
+    def __init__(self, events, stop: Event, watcher):
+        self.watcher = watcher
         self.stop = stop
         self.events = events
         super().__init__(
@@ -542,7 +555,7 @@ class _EventStream(StreamingResponse):
 
     async def __call__(self, scope, receive, send):
         try:
-            async with create_task_group() as tasks:
+            async with contextmanager_in_threadpool(self.watcher), create_task_group() as tasks:
                 async def disconnect():
                     await self.listen_for_disconnect(receive)
                     self.stop.set()
@@ -570,7 +583,10 @@ def events(run_id: str, request: Request, runtime: Runtime, after_seq: Annotated
     if after_seq >= 2**63:
         raise ValueError("Event sequence is out of range")
     stop = Event()
-    return _EventStream(runtime.subscribe_events(run_id, session_id=session_id, after_seq=after_seq, stop=stop), stop)
+    return _EventStream(
+        runtime.subscribe_events(run_id, session_id=session_id, after_seq=after_seq, stop=stop),
+        stop, runtime.watch_run(run_id, session_id=session_id),
+    )
 
 
 @router.post("/runs/{run_id}/cancel")
@@ -587,6 +603,7 @@ def resume(thread_id: str, body: Resume, request: Request, runtime: Runtime):
         thread_id, session_id=session_id, interrupt_id=body.interrupt_id, response=response,
         rag_enabled=body.rag_enabled, authorize_python=body.authorize_python,
     )
+    _bind_web_run(request, runtime, handle.run_id, session_id)
     return _run_response(handle.run_id, session_id, thread_id, interrupt_id=body.interrupt_id)
 
 
@@ -768,4 +785,5 @@ def replay(run_id: str, request: Request, runtime: Runtime):
         session_id, run["thread_id"], question=run["question"], dataset_records=replay_datasets(metadata, manifest),
         parent_run_id=run_id, authorize_python=frozen_plan.route == "python", replay_plan=frozen_plan,
     )
+    _bind_web_run(request, runtime, handle.run_id, session_id)
     return {"run_id": handle.run_id, "parent_run_id": run_id, "status": "RUNNING"}

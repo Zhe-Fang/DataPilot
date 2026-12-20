@@ -203,7 +203,7 @@ def create_app(
         CORSMiddleware,
         allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["X-Session-Id", "Content-Type", "Last-Event-ID"],
+        allow_headers=["X-Session-Id", "Content-Type", "Last-Event-ID", "X-Run-Lifetime"],
     )
     for error in (
         APIError, PermissionError, LookupError, ExecutionSlotBusyError, DatasetInUseError,

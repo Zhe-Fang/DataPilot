@@ -1,10 +1,13 @@
 import type {
+  AgentLoopMode,
   BasisCard,
   BoundaryAnswer,
   CompletedAnswer,
   DatasetView,
   FilterRule,
+  InvestigationStepResult,
   PaginatedTableResponse,
+  PlotDataArtifact,
   RunEventRecord,
   SessionInfo,
 } from './types';
@@ -144,6 +147,20 @@ export function parseNumericValue(val: unknown): number | null {
   if (!dec) return null;
   const raw = typeof val === 'number' ? val : Number(String(val).trim());
   return Number.isFinite(raw) ? raw : null;
+}
+
+export function buildInvestigationLinePlot(step: InvestigationStepResult): PlotDataArtifact | null {
+  if (!step.line_chart || step.status !== 'completed') return null;
+  const { x, y } = step.line_chart;
+  const { table_columns: columns, table_rows: points } = step;
+  if (x === y || !columns.includes(x) || !columns.includes(y) || points.length < 2 || points.length > 1000) {
+    return null;
+  }
+  // Keep the audited order and raw decimals. Never interpolate through missing observations.
+  if (points.some((row) => !String(row[x] ?? '').trim() || parseNumericValue(row[y]) === null)) {
+    return null;
+  }
+  return { type: 'line', x, y, unit: step.table_units[y], points };
 }
 
 const RATIO_OR_RATE_UNIT_RE = /(%|\bbp\b|\bbps\b|pct|percent|ratio|pp|基点|百分点|率|倍|\/|／)/i;
@@ -639,6 +656,14 @@ const GUIDANCE_EDGE = /^[\p{White_Space}\p{P}\u001C-\u001F\u{1F1E6}-\u{1F1FF}\u{
 
 export function isGuidanceQuestion(question: string): boolean {
   return GUIDANCE_QUESTIONS.has(question.replace(GUIDANCE_EDGE, '').toLowerCase());
+}
+
+export function agentLoopFlags(
+  mode: AgentLoopMode, available: boolean | undefined, composerQuestion: string | undefined,
+): { agent_loop?: true; deep_review?: true } {
+  // Overrides (quick asks and Python approvals) must not inherit the composer's one-shot options.
+  if (!available || mode === 'off' || !composerQuestion || isGuidanceQuestion(composerQuestion)) return {};
+  return mode === 'review' ? { agent_loop: true, deep_review: true } : { agent_loop: true };
 }
 
 export function planningFailureCodes(

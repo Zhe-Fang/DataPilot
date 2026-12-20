@@ -42,6 +42,7 @@ _SYSTEM_PROMPT = (
     "1) 只引用下方已验核数据中真实出现的数字，绝对禁止自行加总、做差、估算、调换对象归属或编造未给出的新数字；\n"
     "2) 保持原数值精度、对象归属与单位（比率/百分比类指标可按对应精度写为百分比）；\n"
     "3) 引用图表或数据中的日期时请写完整 YYYY-MM-DD 格式（不要缩写为“3月10日”或“1月到3月”）；\n"
+    "筛选条件请照原口径表达，保留店号前导零。row_count 只是样本数，不能据此声称订单笔数。\n"
     "4) 使用可读业务列名，不要输出 c01/c05 等内部列编号，也不要复述“验证级别 verified_dsl”“筛选条件为无”等系统日志句；\n"
     "5) 只返回 JSON：{\"summary\": \"...\"}，不要输出多余键或 Markdown。"
 )
@@ -304,6 +305,7 @@ class _FactBank:
     field_aliases: dict[str, set[str]] = field(default_factory=dict)
     citations: set[str] = field(default_factory=set)
     identifiers: set[str] = field(default_factory=set)
+    dates: set[tuple[int, ...]] = field(default_factory=set)
 
     def entity_bucket(self, label: str) -> _TypedNumbers:
         key = label.strip().casefold()
@@ -458,6 +460,8 @@ def _collect_numbers_from_text(
     working = _IDENT_TOKEN_RE.sub(" ", working)
 
     def _consume_date(match: re.Match[str]) -> str:
+        if bank is not None:
+            bank.dates.add(tuple(map(int, match.groups())))
         for grp in match.groups():
             val = _to_decimal(grp)
             if val is not None:
@@ -831,6 +835,49 @@ def _matches_claim(
     return _token_matches_bucket(token, eligible[0])
 
 
+_STORE_MENTION = re.compile(
+    r"(?P<exclude>排除|剔除|不包含|不含|除去|除)?\s*"
+    r"(?:(?<![\w.+-])(?P<id>[0-9]+)\s*号?(?:门店|店)|"
+    r"(?:门店编号|门店|店号)\s*(?:为|是|[:：])?\s*(?P<code>[0-9]+)(?![\w.+-]|\s*(?:元|%|笔|家|万元)))"
+    r"(?P<except>以外|之外)?", re.ASCII,
+)
+_REFUND_SCOPE = re.compile(r"(排除|剔除|不包含|不含|包含|包括|含)\s*退款订单(?!数|量|金额|占比|率)")
+_ORDER_COUNT_TAIL = re.compile(r"[，,]\s*共(?:涉及|计|有)?\s*[0-9]+\s*笔订单[。.]?$")
+
+
+def _mask_scalar_scope(text: str, context: dict[str, Any]) -> str | None:
+    """Check scope against executed filters, never against numbers in the question."""
+    basis = context.get("basis_card") or {}
+    filters = basis.get("filters") or []
+    labels = context.get("column_labels") or {}
+
+    def label(item):
+        key = item.get("column_id")
+        return labels.get(key, key)
+
+    stores = [f for f in filters if label(f) in {"store_id", "门店编号", "店号", "门店ID"}]
+    for mention in _STORE_MENTION.finditer(text):
+        op = "ne" if mention["exclude"] or mention["except"] else "eq"
+        store_id = mention["id"] or mention["code"]
+        if (basis.get("per_item_filters") or len(stores) != 1 or stores[0].get("operator") != op
+                or str(stores[0].get("value")) != store_id):
+            return None
+    text = _STORE_MENTION.sub(" ", text)
+
+    # A scope qualifier such as “含退款订单” does not name a second monetary metric.
+    refund_labels = {"is_refunded", "是否退款"}
+    refunds = [f for f in filters if label(f) in refund_labels]
+    for mention in _REFUND_SCOPE.finditer(text):
+        if basis.get("per_item_filters"):
+            return None
+        if mention[1] in {"排除", "剔除", "不包含", "不含"}:
+            if len(refunds) != 1 or refunds[0].get("operator") != "eq" or refunds[0].get("value") is not False:
+                return None
+        elif refunds or not refund_labels.intersection(labels.values()):
+            return None
+    return _REFUND_SCOPE.sub(" ", text)
+
+
 def verify_grounded_numbers(narration_text: str, verified_context: dict[str, Any]) -> bool:
     """Return True iff every numeric figure in narration_text is strictly grounded in verified facts."""
     bank = _build_fact_bank(verified_context)
@@ -851,20 +898,21 @@ def verify_grounded_numbers(narration_text: str, verified_context: dict[str, Any
             working,
         )
 
-    # Validate ISO dates (YYYY-MM-DD / YYYY/MM/DD) cleanly without misparsing negative numbers.
-    date_ok = True
-
-    def _check_date(match: re.Match[str]) -> str:
-        nonlocal date_ok
-        for grp in match.groups():
-            part = _to_decimal(grp)
-            if part is None or not _matches_allowed(part, Decimal(0), bank.all_facts.plain):
-                date_ok = False
-        return " "
-
-    working = _ISO_DATE_RE.sub(_check_date, working)
-    if not date_ok:
-        return False
+    # An entire published date is evidence. Its components cannot be recombined.
+    dates = list(_ISO_DATE_RE.finditer(working))
+    for i, match in enumerate(dates):
+        value = tuple(map(int, match.groups()))
+        if value not in bank.dates or re.match(r"\s*(?:元|万元|%|笔|CNY|USD)", working[match.end():]):
+            return False
+        if i and working[dates[i - 1].end():match.start()].strip() in {"至", "到", "~", "～", "—"}:
+            previous = tuple(map(int, dates[i - 1].groups()))
+            if value < previous or (bank.scalar_fields and len(bank.dates) == 2 and value == previous):
+                return False
+    working = _ISO_DATE_RE.sub(" ", working)
+    if bank.scalar_fields and not verified_context.get("table_preview"):
+        working = _mask_scalar_scope(working, verified_context)
+        if working is None:
+            return False
 
     sorted_entity_keys = sorted(bank.entities.keys(), key=len, reverse=True)
     aliases = sorted(_KNOWN_FIELD_ALIASES | bank.field_aliases.keys(), key=len, reverse=True)
@@ -957,6 +1005,21 @@ def verify_grounded_numbers(narration_text: str, verified_context: dict[str, Any
                 return False
 
     return True
+
+
+def _grounded_summary(summary: str, facts: dict[str, Any]) -> str | None:
+    if verify_grounded_numbers(summary, facts):
+        return summary
+    # A sample size cannot prove a distinct order count. Drop only a standalone
+    # trailing count, and require the remaining scalar statement to pass on its own.
+    metrics = facts.get("metrics") or []
+    tail = _ORDER_COUNT_TAIL.search(summary)
+    if tail and len(metrics) == 1 and not facts.get("table_preview"):
+        body = summary[:tail.start()].rstrip() + "。"
+        tokens = _parse_numeric_tokens(_ISO_DATE_RE.sub(" ", body))
+        if tokens and any(t.kind == "currency" for t in tokens) and verify_grounded_numbers(body, facts):
+            return body
+    return None
 
 
 def _verified_read(path: Path, expected_sha256: str) -> bytes | None:
@@ -1191,7 +1254,8 @@ class PostPublicationNarrator:
         if contains_secret(summary, self.settings.api_key):
             _LOG.warning("Post-publication narration rejected: credential echo detected")
             return None
-        if not verify_grounded_numbers(summary, verified_facts):
+        summary = _grounded_summary(summary, verified_facts)
+        if summary is None:
             _LOG.warning("Post-publication narration rejected: ungrounded numeric figure detected")
             return None
 

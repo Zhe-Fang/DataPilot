@@ -1,5 +1,6 @@
 import { ArrowUpRight, ShieldCheck, Sparkles, Upload } from 'lucide-react';
 import type { ScenarioView } from '../types';
+import ReplayButton from './ReplayButton';
 
 interface WelcomeViewProps {
   scenarios: ScenarioView[];
@@ -25,8 +26,9 @@ export default function WelcomeView({
         </span>
         <h1 className="dp-welcome-title">让每一笔经营与财务结论都有据可查</h1>
         <p className="dp-welcome-sub">
-          选择一个内置示例场景立刻体验，或直接上传本地 CSV / Excel 表格。每个结论都会附上口径卡、可验证结果表与行级证据。
+          先用合成数据查看一次真实分析，或选择内置示例、上传 CSV / Excel 开始自己的分析。
         </p>
+        <ReplayButton />
       </div>
 
       {featured.length > 0 && (

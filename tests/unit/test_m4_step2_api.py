@@ -6,7 +6,7 @@ import json
 import runpy
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import redirect_stderr
+from contextlib import asynccontextmanager, redirect_stderr
 from hashlib import sha256
 from io import StringIO
 from pathlib import Path
@@ -357,7 +357,7 @@ def test_health_sessions_and_cors(api):
     client, _, _, _ = api
     assert _ok(client.get("/api/health")) == {
         "status": "ok", "ready": True, "image_id": IMAGE, "slot_busy": False, "active_run_id": None,
-        "rag_available": True, "rag_enabled_default": False,
+        "rag_available": True, "rag_enabled_default": False, "agent_loop_available": False,
         "mcp_endpoint": "http://testserver/mcp",
         "mcp_tools": ["profile_dataset", "run_dsl_metric", "list_financial_metrics"],
         "llm": LlmSettings().to_public_dict(),
@@ -546,6 +546,87 @@ def test_excel_upload_only_checks_signature_before_sandbox_profile(api):
     ), 400, "INPUT_INVALID")
     (mode, _, ticket), = executor.tickets
     assert (mode, ticket["input_name"], ticket["sheet"]) == ("profile", "dataset.xlsx", "Sales")
+
+
+@asynccontextmanager
+async def _live_stream(app, run_id, session_id, *, after=0):
+    """Drive actual ASGI frames so a test can disconnect before terminal delivery."""
+    path = f"/api/runs/{run_id}/events"
+    scope = {
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+        "method": "GET", "scheme": "http", "path": path, "raw_path": path.encode(),
+        "query_string": f"session_id={session_id}".encode(),
+        "headers": [(b"last-event-id", str(after).encode())],
+        "client": ("127.0.0.1", 1234), "server": ("testserver", 80),
+    }
+    frames = asyncio.Queue()
+    disconnect = asyncio.Event()
+
+    async def receive():
+        await disconnect.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        if message["type"] == "http.response.body":
+            await frames.put(message["body"])
+
+    task = asyncio.create_task(app(scope, receive, send))
+    try:
+        frame = await asyncio.wait_for(frames.get(), timeout=5)
+        assert frame.startswith(f"id: {after + 1}\n".encode()), frame
+        yield
+    finally:
+        disconnect.set()
+        await asyncio.wait_for(task, timeout=5)
+
+
+def test_web_run_disconnect_reconnect_and_last_viewer(api, monkeypatch):
+    client, app, _, executor = api
+    session, headers = _session(client)
+    executor.block_dsl = True
+    grace = 0.5
+    monkeypatch.setattr("agent_app.interactive.runtime.STREAM_GRACE_SEC", grace)
+    run_id = _retail_run(client, {**headers, "X-Run-Lifetime": "event-stream"})
+    assert executor.entered.wait(15)
+
+    async def exercise():
+        async with _live_stream(app, run_id, session["session_id"]):
+            async with _live_stream(app, run_id, session["session_id"]):
+                pass
+            await asyncio.sleep(grace * 1.5)
+            assert not executor.cancel_seen.is_set()
+        # The last viewer dropped. Reconnect before expiry and resume from event 2.
+        async with _live_stream(app, run_id, session["session_id"], after=1):
+            await asyncio.sleep(grace * 1.5)
+            assert not executor.cancel_seen.is_set()
+
+    asyncio.run(exercise())
+    assert not executor.cancel_seen.wait(grace / 3)
+    assert executor.cancel_seen.wait(3)
+    executor.release.set()
+    assert _events(client, run_id, headers)[-1]["status"] == "CANCELLED"
+
+
+@pytest.mark.parametrize("web", [True, False])
+def test_initial_stream_deadline_is_opt_in(api, monkeypatch, web):
+    client, app, _, executor = api
+    session, headers = _session(client)
+    executor.block_dsl = True
+    monkeypatch.setattr("agent_app.interactive.runtime.STREAM_GRACE_SEC", 0.5)
+    run_id = _retail_run(client, {**headers, "X-Run-Lifetime": "event-stream"} if web else headers)
+    assert executor.entered.wait(15)
+    if web:
+        assert executor.cancel_seen.wait(3)
+    else:
+        async def disconnect():
+            async with _live_stream(app, run_id, session["session_id"]):
+                pass
+
+        asyncio.run(disconnect())
+        assert not executor.cancel_seen.wait(0.8)
+    executor.release.set()
+    expected = "CANCELLED" if web else "SUCCEEDED"
+    assert _events(client, run_id, headers)[-1]["status"] == expected
 
 
 def test_live_and_replayed_events_table_and_row_followup(api, monkeypatch):

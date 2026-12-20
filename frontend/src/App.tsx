@@ -42,6 +42,7 @@ import ReportCard, { type RowReturnTarget } from './components/ReportCard';
 import Sidebar from './components/Sidebar';
 import WelcomeView from './components/WelcomeView';
 import type {
+  AgentLoopMode,
   DatasetPreviewResponse,
   DatasetView,
   HealthStatus,
@@ -58,7 +59,7 @@ import type {
   WorkspacePreferences,
   WorkspacePreferencesInput,
 } from './types';
-import { buildColumnLabelMap, isGuidanceQuestion, nextSessionTitle, sessionDisplayTitle } from './utils';
+import { agentLoopFlags, buildColumnLabelMap, isGuidanceQuestion, nextSessionTitle, sessionDisplayTitle } from './utils';
 
 type RightDrawer =
   | { kind: 'none' }
@@ -139,6 +140,7 @@ export default function App() {
   const [selectedDatasetIds, setSelectedDatasetIds] = useState<string[]>([]);
   const [question, setQuestion] = useState('');
   const [ragEnabled, setRagEnabled] = useState(false);
+  const [loopMode, setLoopMode] = useState<AgentLoopMode>('off');
   const [authorizePython, setAuthorizePython] = useState(false);
 
   const [runDetails, setRunDetails] = useState<Record<string, RunDetailResponse>>({});
@@ -177,6 +179,7 @@ export default function App() {
   const runDetailsRef = useRef<Record<string, RunDetailResponse>>({});
   const subscribedRunIdRef = useRef<string | null>(null);
   const unsubscribeRef = useRef<(() => void) | null>(null);
+  const backgroundStreamsRef = useRef(new Set<() => void>());
   const sseFailureCountRef = useRef<Record<string, number>>({});
   const sseTotalAttachCountRef = useRef<Record<string, number>>({});
   const lastEventSeqRef = useRef<Record<string, number>>({});
@@ -246,6 +249,7 @@ export default function App() {
     try {
       const h = await fetchHealth();
       setHealth(h);
+      if (!h.agent_loop_available) setLoopMode('off');
       if (h.rag_available) {
         fetchRagDictionary()
           .then((dict) => setRagDocCount(dict.documents.length))
@@ -345,6 +349,7 @@ export default function App() {
   const attachRunStream = useCallback(
     (sid: string, runId: string) => {
       stopStream();
+      const epoch = sessionEpochRef.current;
       const startAfterSeq = lastEventSeqRef.current[runId] ?? 0;
       sseTotalAttachCountRef.current[runId] = (sseTotalAttachCountRef.current[runId] ?? 0) + 1;
       subscribedRunIdRef.current = runId;
@@ -358,6 +363,7 @@ export default function App() {
 
       unsubscribeRef.current = subscribeRunEvents(sid, runId, startAfterSeq, {
         onEvent: (event) => {
+          if (sessionEpochRef.current !== epoch) return;
           const prevSeq = lastEventSeqRef.current[runId] ?? 0;
           if (event.event_seq > prevSeq) {
             lastEventSeqRef.current[runId] = event.event_seq;
@@ -439,6 +445,7 @@ export default function App() {
           }
         },
         onError: (msg) => {
+          if (sessionEpochRef.current !== epoch) return;
           subscribedRunIdRef.current = null;
           setCancelingRunId((prev) => (prev === runId ? null : prev));
           const attempts = (sseFailureCountRef.current[runId] ?? 0) + 1;
@@ -461,6 +468,7 @@ export default function App() {
           void refreshHealth();
         },
         onDone: () => {
+          if (sessionEpochRef.current !== epoch) return;
           subscribedRunIdRef.current = null;
           delete sseFailureCountRef.current[runId];
           delete sseTotalAttachCountRef.current[runId];
@@ -554,7 +562,10 @@ export default function App() {
     void boot();
     return () => {
       cancelled = true;
+      activeSessionIdRef.current = '';
       stopStream();
+      for (const close of backgroundStreamsRef.current) close();
+      backgroundStreamsRef.current.clear();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -590,11 +601,15 @@ export default function App() {
 
   const resetSessionTransientUi = useCallback(() => {
     sessionEpochRef.current += 1;
-    stopStream();
+    // Keep the current run connected while browsing another session. On return,
+    // refreshSession reattaches from the start to rebuild the cleared timeline.
+    clearRetryTimer();
+    subscribedRunIdRef.current = null;
     lastEventSeqRef.current = {};
     sseTotalAttachCountRef.current = {};
     sseFailureCountRef.current = {};
     setAuthorizePython(false);
+    setLoopMode('off');
     setOptimisticRun(null);
     setActiveRunId(null);
     setActiveRunSessionId(null);
@@ -609,7 +624,7 @@ export default function App() {
     setDataError(null);
     setNoticeBanner(null);
     setEditingTopTitle(false);
-  }, [stopStream]);
+  }, [clearRetryTimer]);
 
   const handleSelectSession = async (nextId: string) => {
     if (nextId === sessionId) return;
@@ -862,6 +877,7 @@ export default function App() {
       if (activeSessionIdRef.current !== targetSid || sessionEpochRef.current !== epoch) return;
       setSelectedDatasetIds(res.datasets.slice(0, 2).map((d) => d.dataset_id));
       setQuestion(res.question);
+      setLoopMode((mode) => mode === 'review' ? 'standard' : mode);
       setAuthorizePython(false); // Never auto-check one-time Python approval
       setRightDrawer({ kind: 'none' });
       await refreshSession(targetSid);
@@ -880,6 +896,22 @@ export default function App() {
     }
   };
 
+  // A run may have been accepted while the user switched sessions.
+  const acceptRunResponse = (sid: string, epoch: number, runId: string) => {
+    if (activeSessionIdRef.current === sid) {
+      if (sessionEpochRef.current === epoch) return true;
+      safeRefreshSession(sid);
+    } else if (activeSessionIdRef.current) {
+      const streams = backgroundStreamsRef.current;
+      const forget = () => { streams.delete(close); };
+      const close = subscribeRunEvents(sid, runId, 0, {
+        onEvent: () => {}, onDone: forget, onError: forget,
+      });
+      streams.add(close);
+    }
+    return false;
+  };
+
   const handleSubmitRun = async (
     overrideQuestion?: string,
     options?: { authorizePython?: boolean },
@@ -892,6 +924,10 @@ export default function App() {
     if (!targetSid || !submittedQuestion || isBusy ||
         (selectedDatasetIds.length === 0 && !isGuidanceQuestion(submittedQuestion))) return;
     const usePython = options?.authorizePython ?? authorizePython;
+    const loopFlags = agentLoopFlags(
+      loopMode, health?.agent_loop_available, overrideQuestion === undefined ? submittedQuestion : undefined,
+    );
+    setLoopMode('off');
     // H1: Immediately consume one-time Python approval upon submission
     setAuthorizePython(false);
     setSubmitting(true);
@@ -902,10 +938,11 @@ export default function App() {
         question: submittedQuestion,
         dataset_ids: selectedDatasetIds,
         thread_id: targetThreadId,
+        ...loopFlags,
         authorize_python: usePython,
         rag_enabled: ragEnabled,
       });
-      if (activeSessionIdRef.current !== targetSid || sessionEpochRef.current !== epoch) return;
+      if (!acceptRunResponse(targetSid, epoch, res.run_id)) return;
       if (overrideQuestion === undefined) {
         setQuestion('');
       }
@@ -966,7 +1003,7 @@ export default function App() {
     setNoticeBanner(null);
     try {
       const res = await resumeClarification(targetSid, targetThreadId, payload);
-      if (activeSessionIdRef.current !== targetSid || sessionEpochRef.current !== epoch) return;
+      if (!acceptRunResponse(targetSid, epoch, res.run_id)) return;
       setOptimisticRun(
         makeOptimisticRun({
           runId: res.run_id,
@@ -1071,7 +1108,7 @@ export default function App() {
         row_key_json: params.rowKeyToken,
         question: followupQuestion,
       });
-      if (activeSessionIdRef.current !== targetSid || sessionEpochRef.current !== epoch) return;
+      if (!acceptRunResponse(targetSid, epoch, res.run_id)) return;
       setOptimisticRun(
         makeOptimisticRun({
           runId: res.run_id,
@@ -1101,7 +1138,7 @@ export default function App() {
     setErrorBanner(null);
     try {
       const res = await replayRun(targetSid, runId);
-      if (activeSessionIdRef.current !== targetSid || sessionEpochRef.current !== epoch) return;
+      if (!acceptRunResponse(targetSid, epoch, res.run_id)) return;
       setOptimisticRun(
         makeOptimisticRun({
           runId: res.run_id,
@@ -1350,6 +1387,9 @@ export default function App() {
             selectedDatasetIds={selectedDatasetIds}
             question={question}
             ragEnabled={ragEnabled}
+            loopMode={loopMode}
+            agentLoopAvailable={health?.agent_loop_available === true}
+            onChangeLoopMode={setLoopMode}
             ragAvailable={Boolean(health?.rag_available)}
             authorizePython={authorizePython}
             running={isCurrentSessionRunning}

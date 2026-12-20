@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -12,7 +12,16 @@ import {
 } from 'lucide-react';
 import { runBriefUrl } from '../api';
 import type { InvestigationReport, InvestigationStepResult, RunEventRecord } from '../types';
-import { formatCellValue, formatExactNumber, isNumericValue, parseNumericValue } from '../utils';
+import { buildInvestigationLinePlot, formatCellValue, formatExactNumber, isNumericValue, parseNumericValue } from '../utils';
+import InteractiveChart from './InteractiveChart';
+
+const reviewLabels: Record<NonNullable<InvestigationReport['review_status']>, string> = {
+  passed: '审查未发现明确冲突',
+  unsure: '审查无法确定，保留原文',
+  kept: '模型复核后保留原文',
+  revised: '模型复核后已修订',
+  unavailable: '审查未完成，保留原文',
+};
 
 interface InvestigationCardProps {
   sessionId?: string;
@@ -84,6 +93,22 @@ function formatStepElapsed(ms?: number): string {
   return ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`;
 }
 
+function StepLineChart({ step }: { step: InvestigationStepResult }) {
+  const plotData = useMemo(() => buildInvestigationLinePlot(step), [step]);
+  return (
+    <div className="dp-inv-section">
+      <div className="dp-inv-section-title">步骤 {step.step_index} · {step.title}</div>
+      {plotData ? (
+        <InteractiveChart plotData={plotData} loading={false} displayScale="exact" />
+      ) : (
+        <div className="dp-inv-step-rationale">
+          当前数据无法绘制完整折线图。请展开步骤 {step.step_index} 核对数据。
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function InvestigationCard({
   sessionId,
   runId,
@@ -96,10 +121,16 @@ export default function InvestigationCard({
   const [expandedSteps, setExpandedSteps] = useState<Record<number, boolean>>({});
   const [highlightedStep, setHighlightedStep] = useState<number | null>(null);
 
+  const stepTarget = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (highlightedStep !== null) stepTarget.current?.scrollIntoView({ block: 'nearest' });
+  }, [highlightedStep]);
+
   const liveProgress = useMemo(() => deriveLiveProgress(liveEvents), [liveEvents]);
 
-  const toggleStep = (idx: number) => {
-    setExpandedSteps((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  const toggleStep = (idx: number, open: boolean) => {
+    setExpandedSteps((prev) => ({ ...prev, [idx]: !open }));
   };
 
   const jumpToStep = (idx: number) => {
@@ -111,14 +142,19 @@ export default function InvestigationCard({
   };
 
   if (isLiveRunning && !investigation) {
+    const loop = liveEvents.some((ev) => ev.state === 'INVESTIGATE' && ev.payload?.agent_loop === true);
+    const done = liveProgress.steps.filter((step) => step.state === 'completed' || step.state === 'empty').length;
     return (
-      <div className="dp-inv-card" aria-label="多步自主归因进行中">
+      <div className="dp-inv-card" aria-label={loop ? 'Agent Loop 分析中' : '多步自主归因进行中'}>
         <div className="dp-inv-live-bar">
           <Loader2 size={15} className="dp-spin" color="var(--dp-ink)" />
           <span>
+            {loop && 'Agent Loop · '}
             {liveProgress.synthesizing
-              ? '正在汇总已验核证据并生成归因结论…'
-              : `正在自主拆解并验证多步分析（最多 ${liveProgress.maxSteps} 步）…`}
+              ? '正在汇总已核验的证据…'
+              : loop
+                ? `已核验 ${done} 步，本次最多计算 ${liveProgress.maxSteps} 步`
+                : `正在自主拆解并验证多步分析（最多 ${liveProgress.maxSteps} 步）…`}
           </span>
         </div>
 
@@ -174,17 +210,33 @@ export default function InvestigationCard({
   const dslStepCount = verifiedCount - pythonStepCount;
   const isAuditedMix =
     pythonStepCount > 0 || investigation.verification_level === 'sandbox_audited';
+  const summaryLabel = investigation.summary_source
+    ? {
+        direct: '模型分析 · 数值与结论未经逐句核验',
+        model: 'AI 解读',
+        partial: 'AI 解读（部分采用）',
+        fallback: '程序生成的计算摘要',
+      }[investigation.summary_source]
+    : '分析摘要';
   const trustLabel =
     pythonStepCount > 0
       ? dslStepCount > 0
-        ? `多步自主归因 · ${dslStepCount} 步 DSL + ${pythonStepCount} 步沙箱 Python`
-        : `多步自主归因 · ${pythonStepCount} 步沙箱 Python 审计`
-      : `多步自主归因 · ${verifiedCount} 步已验核 DSL`;
+        ? `计算步骤 · ${dslStepCount} 步 DSL + ${pythonStepCount} 步沙箱 Python`
+        : `计算步骤 · ${pythonStepCount} 步沙箱 Python 审计`
+      : `计算步骤 · ${verifiedCount} 步已验核 DSL`;
 
   return (
-    <div className="dp-inv-card" aria-label="多步自主归因报告">
+    <div className="dp-inv-card" aria-label={investigation.agent_loop === true ? 'Agent Loop 分析报告' : '多步自主归因报告'}>
       {/* Trust Header */}
       <div className="dp-inv-header">
+        {investigation.agent_loop === true && (
+          <span className="dp-chip is-accent">Agent Loop · V2</span>
+        )}
+        {investigation.review_status && (
+          <span className={`dp-chip ${['unsure', 'unavailable'].includes(investigation.review_status) ? 'is-amber' : ''}`}>
+            {reviewLabels[investigation.review_status]}
+          </span>
+        )}
         <span className={`dp-verified-pill ${isAuditedMix ? 'is-audit' : ''}`}>
           <Layers size={13} />
           <span>{trustLabel}</span>
@@ -221,6 +273,7 @@ export default function InvestigationCard({
 
       {/* Executive Hero Summary */}
       <div className="dp-inv-hero">
+        <div className="dp-inv-section-title">{summaryLabel}</div>
         <h3 className="dp-inv-headline">{investigation.headline}</h3>
         <p className="dp-inv-summary">{investigation.summary}</p>
         {investigation.rag_sources && investigation.rag_sources.length > 0 && (
@@ -248,10 +301,18 @@ export default function InvestigationCard({
         )}
       </div>
 
+      {investigation.agent_loop && verifiedSteps.map((step) =>
+        step.line_chart ? <StepLineChart key={step.step_index} step={step} /> : null,
+      )}
+
       {/* Findings with Interactive Step Citations */}
       {investigation.findings.length > 0 && (
         <div className="dp-inv-section">
-          <div className="dp-inv-section-title">核心归因发现</div>
+          <div className="dp-inv-section-title">
+            {investigation.summary_source && investigation.summary_source !== 'direct'
+              ? '计算事实'
+              : investigation.agent_loop ? '分析发现' : '核心归因发现'}
+          </div>
           <ol className="dp-inv-findings">
             {investigation.findings.map((finding, idx) => (
               <li key={idx} className="dp-inv-finding-item">
@@ -264,7 +325,7 @@ export default function InvestigationCard({
                         type="button"
                         className="dp-inv-cite-btn"
                         onClick={() => jumpToStep(stepIdx)}
-                        title={`展开查看步骤 ${stepIdx} 的已验核证据`}
+                        title={`展开查看步骤 ${stepIdx} 的计算结果`}
                       >
                         步骤 {stepIdx}
                       </button>
@@ -274,6 +335,17 @@ export default function InvestigationCard({
               </li>
             ))}
           </ol>
+        </div>
+      )}
+
+      {investigation.hypotheses && investigation.hypotheses.length > 0 && (
+        <div className="dp-inv-section">
+          <div className="dp-inv-section-title">待验证假设</div>
+          <ul className="dp-inv-findings">
+            {investigation.hypotheses.map((item, idx) => (
+              <li key={idx} className="dp-inv-finding-item">{item}</li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -297,6 +369,7 @@ export default function InvestigationCard({
       {/* Caveats */}
       {investigation.caveats.length > 0 && (
         <div className="dp-inv-caveats">
+          <div className="dp-inv-section-title">口径说明与局限</div>
           {investigation.caveats.map((note, idx) => (
             <div key={idx} className="dp-inv-caveat-line">
               <AlertCircle size={13} />
@@ -309,22 +382,23 @@ export default function InvestigationCard({
       {/* Verified Steps Accordion */}
       <div className="dp-inv-section">
         <div className="dp-inv-section-title">
-          已验核探索步骤（点击展开数据与口径）
+          探索步骤（点击展开数据与口径）
         </div>
         <div className="dp-inv-steps">
           {investigation.steps.map((step: InvestigationStepResult) => {
-            const open = Boolean(expandedSteps[step.step_index]);
+            const open = expandedSteps[step.step_index] ?? Boolean(step.top_k);
             const highlighted = highlightedStep === step.step_index;
             return (
               <div
                 key={step.step_index}
+                ref={highlighted ? stepTarget : null}
                 className={`dp-inv-step-item ${highlighted ? 'is-highlighted' : ''}`}
               >
                 <button
                   type="button"
                   className="dp-inv-step-toggle"
                   aria-expanded={open}
-                  onClick={() => toggleStep(step.step_index)}
+                  onClick={() => toggleStep(step.step_index, open)}
                 >
                   <span className="dp-inv-step-toggle-left">
                     {open ? (

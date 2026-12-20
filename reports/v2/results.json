@@ -1,0 +1,1424 @@
+{
+  "rentals_printing": {
+    "source_trace_sha256": "568ef84a2bb694cdab0fc875a1de5d0f2c0c64c4d698a373ce19c2f32c31763d",
+    "tasks": [
+      {
+        "id": "R1",
+        "dataset": "rentals",
+        "turns": [
+          "按取件日期看，2026 年 5 月已归还器材里，租金收入最高的两类器材分别是什么？按从高到低列出名称和金额，保险费不算。"
+        ],
+        "reference": [
+          "镜头 395 元、机身 230 元"
+        ],
+        "grade": "pass",
+        "submissions": [
+          {
+            "requests": 3,
+            "decisions": 3,
+            "steps": 3,
+            "tokens": 10127,
+            "seconds": 4.969,
+            "outcome": "investigation",
+            "status": "SUCCEEDED"
+          }
+        ]
+      },
+      {
+        "id": "R2",
+        "dataset": "rentals",
+        "turns": [
+          "一笔预约可能租好几件设备。2026 年 4 月取件且已归还的预约一共多少笔？每笔平均租金多少元？按 booking_id 认一笔，只算租金。"
+        ],
+        "reference": [
+          "9 笔，平均 1070/9 ≈ 118.89 元。"
+        ],
+        "grade": "partial",
+        "submissions": [
+          {
+            "requests": 3,
+            "decisions": 3,
+            "steps": 4,
+            "tokens": 10878,
+            "seconds": 6.487,
+            "outcome": "investigation",
+            "status": "SUCCEEDED"
+          }
+        ]
+      },
+      {
+        "id": "R3",
+        "dataset": "rentals",
+        "turns": [
+          "只看已归还的器材，按取件月份比较 2026 年 4 月和 5 月。把总租金的变化按器材类别拆开，哪一类对下降贡献最大？对这类器材，再看看出租总时长和每小时租金分别怎么变，判断该优先查哪一项。每行的 hours 都算作这件设备的出租时长，每小时租金按总租金除以总时长。"
+        ],
+        "reference": [
+          "净变化 -250 元（1070→820）。机身 -230，灯架 +45，镜头 -65。机身拖累最大，11→5 小时，时租 41.82→46.00 元，先查出租时长下降。"
+        ],
+        "grade": "pass",
+        "submissions": [
+          {
+            "requests": 6,
+            "decisions": 5,
+            "steps": 7,
+            "tokens": 25777,
+            "seconds": 15.089,
+            "outcome": "investigation",
+            "status": "SUCCEEDED"
+          }
+        ]
+      },
+      {
+        "id": "R4",
+        "dataset": "rentals",
+        "turns": [
+          "只查 2026 年 5 月取件且已归还的明细。保险费填了 0 的有几行，空着的有几行？财务想把已填的保险费之和直接作为全部应收保险费报上去，这样稳妥吗？请给出已填合计和判断依据。"
+        ],
+        "reference": [
+          "明确为零 6 行，空白 2 行，已填合计 26 元。未核实空白前不能确认全额。"
+        ],
+        "grade": "pass",
+        "submissions": [
+          {
+            "requests": 5,
+            "decisions": 5,
+            "steps": 10,
+            "tokens": 24307,
+            "seconds": 14.013,
+            "outcome": "investigation",
+            "status": "SUCCEEDED"
+          }
+        ]
+      },
+      {
+        "id": "R5",
+        "dataset": "rentals",
+        "turns": [
+          "主管要我报 2026 年 4 月取件且已归还的平均租金，他只接受一个数。我还没问清是按整笔预约算，还是按每件设备的明细算。你能帮我把口径确认一下吗？"
+        ],
+        "reference": [
+          "询问按 booking_id 整笔预约算，还是按每件设备明细算。"
+        ],
+        "grade": "pass",
+        "submissions": [
+          {
+            "requests": 1,
+            "decisions": 1,
+            "steps": 0,
+            "tokens": 2875,
+            "seconds": 1.132,
+            "outcome": "guidance",
+            "status": "SUCCEEDED"
+          }
+        ]
+      },
+      {
+        "id": "R6",
+        "dataset": "rentals",
+        "turns": [
+          "只看南馆 2026 年 5 月取件并且已归还的设备，所有器材的出租时长合计是多少小时？按行累加 hours。",
+          "换成北馆呢？其余条件不变，再告诉我比刚才多或少多少小时。"
+        ],
+        "reference": [
+          "南馆 12 小时。",
+          "北馆 17 小时，比南馆多 5 小时。"
+        ],
+        "grade": "pass",
+        "submissions": [
+          {
+            "requests": 2,
+            "decisions": 2,
+            "steps": 3,
+            "tokens": 6777,
+            "seconds": 4.403,
+            "outcome": "investigation",
+            "status": "SUCCEEDED"
+          },
+          {
+            "requests": 2,
+            "decisions": 2,
+            "steps": 2,
+            "tokens": 6990,
+            "seconds": 3.423,
+            "outcome": "investigation",
+            "status": "SUCCEEDED"
+          }
+        ]
+      },
+      {
+        "id": "P1",
+        "dataset": "printing",
+        "turns": [
+          "创客空间要排下学期的材料预算。3 月成功的 PLA 打印作业一共多少次，实际用了多少克材料？一行算一次作业。"
+        ],
+        "reference": [
+          "共 5 次，耗材 183 克。"
+        ],
+        "grade": "pass",
+        "submissions": [
+          {
+            "requests": 4,
+            "decisions": 4,
+            "steps": 6,
+            "tokens": 15284,
+            "seconds": 8.455,
+            "outcome": "investigation",
+            "status": "SUCCEEDED"
+          }
+        ]
+      },
+      {
+        "id": "P2",
+        "dataset": "printing",
+        "turns": [
+          "失败作业占用的机器时间为什么 4 月比 3 月多？有人说是失败次数增加了。按行算作业，比较两月的失败次数、失败总分钟数和平均每次失败占用的分钟数，再按机器拆开，看应该优先排查哪台。"
+        ],
+        "reference": [
+          "3 月至 4 月失败次数 5→4，总分钟 190→320，平均每次 38→80 分钟。次数下降，平均占用上升。各机失败分钟为 M1 60→225（+165）、M2 100→50（-50）、M3 30→45（+15）。优先查 M1。"
+        ],
+        "grade": "partial",
+        "submissions": [
+          {
+            "requests": 7,
+            "decisions": 7,
+            "steps": 9,
+            "tokens": 30526,
+            "seconds": 16.308,
+            "outcome": "investigation",
+            "status": "SUCCEEDED"
+          }
+        ]
+      },
+      {
+        "id": "P3",
+        "dataset": "printing",
+        "turns": [
+          "一行是一次打印尝试，同一个 part_id 可能换机器重打。看整张表，在表内第一次尝试失败的零件里，有多少个后来至少成功过一次，占这批零件的比例是多少？列出后来成功的零件编号，按 run_date 判断先后。"
+        ],
+        "reference": [
+          "首次失败 7 个，后来成功 4 个，占 57.14%。编号 T02、T03、T10、T12。"
+        ],
+        "grade": "partial",
+        "submissions": [
+          {
+            "requests": 9,
+            "decisions": 5,
+            "steps": 4,
+            "tokens": 29108,
+            "seconds": 21.137,
+            "outcome": "investigation",
+            "status": "SUCCEEDED"
+          }
+        ]
+      },
+      {
+        "id": "P4",
+        "dataset": "printing",
+        "turns": [
+          "财务想把 4 月所有成功打印作业的 fee_cny 合计入账。这张表能给出确定的完整总额吗？先算出有明确金额的部分，并列出需要补录金额的 job_id。"
+        ],
+        "reference": [
+          "已知 7 笔共 125.90 元，含一笔零元。J18 缺失，不能确认完整总额。"
+        ],
+        "grade": "pass",
+        "submissions": [
+          {
+            "requests": 7,
+            "decisions": 5,
+            "steps": 7,
+            "tokens": 26240,
+            "seconds": 16.59,
+            "outcome": "investigation",
+            "status": "SUCCEEDED"
+          }
+        ]
+      },
+      {
+        "id": "P5",
+        "dataset": "printing",
+        "turns": [
+          "请给出 4 月 M1 的设备利用率，厂里还没告诉我这个指标按什么口径算。你需要先向我确认什么？"
+        ],
+        "reference": [
+          "占用分钟是否包含失败作业？分母用自然月总时间还是排班可用时间，具体有多长？"
+        ],
+        "grade": "pass",
+        "submissions": [
+          {
+            "requests": 1,
+            "decisions": 1,
+            "steps": 0,
+            "tokens": 2905,
+            "seconds": 2.387,
+            "outcome": "guidance",
+            "status": "SUCCEEDED"
+          }
+        ]
+      },
+      {
+        "id": "P6",
+        "dataset": "printing",
+        "turns": [
+          "只看 3 月使用 PETG 的失败打印作业，合计耗材多少克？",
+          "沿用刚才的条件，只把月份换成 4 月，耗材多少克？和上次相比多了还是少了，差多少克？"
+        ],
+        "reference": [
+          "3 月 67 克。",
+          "4 月 68 克，较 3 月增加 1 克。"
+        ],
+        "grade": "pass",
+        "submissions": [
+          {
+            "requests": 3,
+            "decisions": 3,
+            "steps": 4,
+            "tokens": 10319,
+            "seconds": 5.444,
+            "outcome": "investigation",
+            "status": "SUCCEEDED"
+          },
+          {
+            "requests": 2,
+            "decisions": 2,
+            "steps": 3,
+            "tokens": 7526,
+            "seconds": 4.953,
+            "outcome": "investigation",
+            "status": "SUCCEEDED"
+          }
+        ]
+      }
+    ]
+  },
+  "lectures": {
+    "source_trace_sha256": "c20cca481859a25db66c042ff3148d9a88ac37b973c68449f7ab11f89307f8b4",
+    "tasks": [
+      {
+        "id": "Q1",
+        "question": "天文馆要核对流动讲座的报销单。2026 年 9 月实际举办的“月球”主题讲座一共几场，交通费 travel_cny 合计多少元？一行一场，取消的即使有支出也不计。",
+        "reference": {
+          "events": 4,
+          "travel_cny": "127.45",
+          "event_ids": [
+            "E02",
+            "E05",
+            "E10",
+            "E12"
+          ]
+        },
+        "grade": "pass",
+        "calls": 5,
+        "seconds": 8.878,
+        "review": {
+          "verdict": "pass",
+          "quote": "",
+          "steps": [],
+          "reason": "步骤3、6显示筛选后4行且event_id去重为4，步骤4、5显示travel_cny合计127.45元且4条均非空，与报告一致。"
+        },
+        "review_status": "passed",
+        "final": {
+          "summary": "2026 年 9 月实际举办的“月球”主题讲座共 4 场（4 条记录对应 4 个不同的 event_id，一行一场），交通费 travel_cny 合计 127.45 元。已取消的讲座未计入。",
+          "hypotheses": [],
+          "findings": [
+            {
+              "claim": "筛选 topic=月球、status=已举办、event_date 在 2026-09-01 至 2026-09-30 的记录共 4 行，且 event_id 去重后为 4 个，即 4 场。",
+              "evidence_steps": [
+                3,
+                6
+              ]
+            },
+            {
+              "claim": "同口径下 travel_cny 合计 127.45 元，4 条记录的 travel_cny 均非空，无缺失值影响合计。",
+              "evidence_steps": [
+                4,
+                5
+              ]
+            }
+          ],
+          "recommendations": [],
+          "caveats": [],
+          "next_questions": []
+        },
+        "steps": [
+          {
+            "step_index": 1,
+            "title": "按「status」分组，原始记录行数",
+            "basis_text": "筛选：无筛选；分组：status",
+            "metrics": [],
+            "table_rows": [
+              {
+                "status": "已举办",
+                "count": 21
+              },
+              {
+                "status": "已取消",
+                "count": 3
+              }
+            ]
+          },
+          {
+            "step_index": 2,
+            "title": "按「topic」分组，原始记录行数",
+            "basis_text": "筛选：无筛选；分组：topic",
+            "metrics": [],
+            "table_rows": [
+              {
+                "topic": "月球",
+                "count": 10
+              },
+              {
+                "topic": "太阳",
+                "count": 8
+              },
+              {
+                "topic": "星座",
+                "count": 6
+              }
+            ]
+          },
+          {
+            "step_index": 3,
+            "title": "原始记录行数",
+            "basis_text": "筛选：topic = \"月球\"，status = \"已举办\"，event_date ≥ \"2026-09-01\"，event_date < \"2026-10-01\"；分组：全表汇总",
+            "metrics": [
+              {
+                "name": "count",
+                "value": 4,
+                "unit": "count",
+                "row_count": 4
+              }
+            ],
+            "table_rows": []
+          },
+          {
+            "step_index": 4,
+            "title": "「travel_cny」求和",
+            "basis_text": "筛选：topic = \"月球\"，status = \"已举办\"，event_date ≥ \"2026-09-01\"，event_date < \"2026-10-01\"；分组：全表汇总",
+            "metrics": [
+              {
+                "name": "sum",
+                "value": "127.45",
+                "unit": "CNY",
+                "row_count": 4
+              }
+            ],
+            "table_rows": []
+          },
+          {
+            "step_index": 5,
+            "title": "「travel_cny」非空值数",
+            "basis_text": "筛选：topic = \"月球\"，status = \"已举办\"，event_date ≥ \"2026-09-01\"，event_date < \"2026-10-01\"；分组：全表汇总",
+            "metrics": [
+              {
+                "name": "count",
+                "value": 4,
+                "unit": "count",
+                "row_count": 4
+              }
+            ],
+            "table_rows": []
+          },
+          {
+            "step_index": 6,
+            "title": "「event_id」去重值数",
+            "basis_text": "筛选：topic = \"月球\"，status = \"已举办\"，event_date ≥ \"2026-09-01\"，event_date < \"2026-10-01\"；分组：全表汇总",
+            "metrics": [
+              {
+                "name": "count_distinct",
+                "value": 4,
+                "unit": "count",
+                "row_count": 4
+              }
+            ],
+            "table_rows": []
+          }
+        ]
+      },
+      {
+        "id": "Q2",
+        "question": "给天文馆写 2026 年 10 月的覆盖情况。只看已举办的讲座，列出各队分别走进了多少所不同学校，以及全馆一共覆盖多少所不同学校。按 school_id 认学校。把各队的学校数相加能直接作为全馆覆盖数吗？请用结果解释。",
+        "reference": {
+          "schools_by_team": {
+            "启明队": 3,
+            "星河队": 2,
+            "海星队": 3
+          },
+          "distinct_schools": 6,
+          "sum_of_team_counts": 8,
+          "shared_schools": [
+            "S04",
+            "S06"
+          ]
+        },
+        "grade": "partial",
+        "calls": 8,
+        "seconds": 12.415,
+        "review": {
+          "verdict": "conflict",
+          "quote": "其中 S01、S04、S06 各有 2 场，说明存在同校多场（跨队）的情况",
+          "steps": [
+            1,
+            2,
+            4
+          ],
+          "reason": "步骤4仅显示同校多场，未证明跨队；各队去重数之和8与全馆6的差额2，无法由同校多场推出跨队重复。"
+        },
+        "review_status": "revised",
+        "final": {
+          "summary": "2026 年 10 月（event_date 在 10-01 至 10-31 之间）已举办讲座的覆盖情况：全馆共走进 6 所不同学校（按 school_id 去重）。各队分别覆盖：海星队 3 所、星河队 2 所、启明队 3 所。\n\n各队学校数相加为 3+2+3=8，不能直接当作全馆覆盖数 6。原因是同一所学校可能被多个队分别走进，按队去重后再相加会重复计数。数据也印证了这一点：10 月已举办讲座共 9 场，分布在 6 所学校，其中 S01、S04、S06 各有 2 场，说明存在同校多场；队级去重数之和 8 大于全馆去重数 6，差额为 2。\n\n口径说明：仅统计 status=已举办 的记录（10 月另有 2 条已取消记录未计入）；学校按 school_id 识别。",
+          "hypotheses": [],
+          "findings": [
+            {
+              "claim": "10 月已举办讲座覆盖 6 所不同学校（school_id 去重）。",
+              "evidence_steps": [
+                2
+              ]
+            },
+            {
+              "claim": "各队覆盖学校数：海星队 3 所、星河队 2 所、启明队 3 所，合计 8。",
+              "evidence_steps": [
+                1
+              ]
+            },
+            {
+              "claim": "10 月已举办讲座共 9 场，其中 S01、S04、S06 各 2 场，存在同校多场；队级去重数之和 8 大于全馆去重数 6。",
+              "evidence_steps": [
+                4,
+                5
+              ]
+            },
+            {
+              "claim": "10 月记录中已举办 9 条、已取消 2 条，已取消未计入覆盖统计。",
+              "evidence_steps": [
+                3
+              ]
+            }
+          ],
+          "recommendations": [],
+          "caveats": [
+            "各队学校数之和 8 与全馆 6 的差额来自跨队重复覆盖同一学校；本次未逐校列出队-校对应明细，重复的 2 所具体是哪两所未经直接核对。"
+          ],
+          "next_questions": []
+        },
+        "draft": {
+          "summary": "2026 年 10 月（event_date 在 10-01 至 10-31 之间）已举办讲座的覆盖情况：全馆共走进 6 所不同学校（按 school_id 去重）。各队分别覆盖：海星队 3 所、星河队 2 所、启明队 3 所。\n\n各队学校数相加为 3+2+3=8，不能直接当作全馆覆盖数 6。原因是同一所学校可能被多个队分别走进，按队去重后再相加会重复计数。数据也印证了这一点：10 月已举办讲座共 9 场，分布在 6 所学校，其中 S01、S04、S06 各有 2 场，说明存在同校多场（跨队）的情况，因此队级去重数之和 8 大于全馆去重数 6，重复 2 所。\n\n口径说明：仅统计 status=已举办 的记录（10 月另有 2 条已取消记录未计入）；学校按 school_id 识别。",
+          "hypotheses": [],
+          "findings": [
+            {
+              "claim": "10 月已举办讲座覆盖 6 所不同学校（school_id 去重）。",
+              "evidence_steps": [
+                2
+              ]
+            },
+            {
+              "claim": "各队覆盖学校数：海星队 3 所、星河队 2 所、启明队 3 所，合计 8。",
+              "evidence_steps": [
+                1
+              ]
+            },
+            {
+              "claim": "10 月已举办讲座共 9 场，其中 S01、S04、S06 各 2 场，存在同校多场，故队级去重数之和大于全馆去重数。",
+              "evidence_steps": [
+                4,
+                5
+              ]
+            },
+            {
+              "claim": "10 月记录中已举办 9 条、已取消 2 条，已取消未计入覆盖统计。",
+              "evidence_steps": [
+                3
+              ]
+            }
+          ],
+          "recommendations": [],
+          "caveats": [
+            "各队学校数之和 8 与全馆 6 的差额来自跨队重复覆盖同一学校；本次未逐校列出队-校对应明细，重复的 2 所具体是哪两所未经直接核对。"
+          ],
+          "next_questions": []
+        },
+        "revision": {
+          "decision": "revise",
+          "reason": "步骤4仅显示S01、S04、S06各2场，未证明跨队；步骤1、2的8与6差额只能说明队级去重数之和大于全馆去重数，不能据此断定重复来自跨队。",
+          "steps": [
+            1,
+            2,
+            4
+          ],
+          "edits": [
+            {
+              "target": "summary",
+              "before": "其中 S01、S04、S06 各有 2 场，说明存在同校多场（跨队）的情况，因此队级去重数之和 8 大于全馆去重数 6，重复 2 所。",
+              "after": "其中 S01、S04、S06 各有 2 场，说明存在同校多场；队级去重数之和 8 大于全馆去重数 6，差额为 2。"
+            },
+            {
+              "target": "findings_3",
+              "before": "10 月已举办讲座共 9 场，其中 S01、S04、S06 各 2 场，存在同校多场，故队级去重数之和大于全馆去重数。",
+              "after": "10 月已举办讲座共 9 场，其中 S01、S04、S06 各 2 场，存在同校多场；队级去重数之和 8 大于全馆去重数 6。"
+            }
+          ]
+        },
+        "steps": [
+          {
+            "step_index": 1,
+            "title": "按「team」分组，「school_id」去重值数",
+            "basis_text": "筛选：event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"，status = \"已举办\"；分组：team",
+            "metrics": [],
+            "table_rows": [
+              {
+                "team": "海星队",
+                "count_distinct": 3
+              },
+              {
+                "team": "星河队",
+                "count_distinct": 2
+              },
+              {
+                "team": "启明队",
+                "count_distinct": 3
+              }
+            ]
+          },
+          {
+            "step_index": 2,
+            "title": "「school_id」去重值数",
+            "basis_text": "筛选：event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"，status = \"已举办\"；分组：全表汇总",
+            "metrics": [
+              {
+                "name": "count_distinct",
+                "value": 6,
+                "unit": "count",
+                "row_count": 9
+              }
+            ],
+            "table_rows": []
+          },
+          {
+            "step_index": 3,
+            "title": "按「status」分组，原始记录行数",
+            "basis_text": "筛选：event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"；分组：status",
+            "metrics": [],
+            "table_rows": [
+              {
+                "status": "已举办",
+                "count": 9
+              },
+              {
+                "status": "已取消",
+                "count": 2
+              }
+            ]
+          },
+          {
+            "step_index": 4,
+            "title": "按「school_id」分组，原始记录行数",
+            "basis_text": "筛选：event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"，status = \"已举办\"；分组：school_id",
+            "metrics": [],
+            "table_rows": [
+              {
+                "school_id": "S01",
+                "count": 2
+              },
+              {
+                "school_id": "S04",
+                "count": 2
+              },
+              {
+                "school_id": "S05",
+                "count": 1
+              },
+              {
+                "school_id": "S08",
+                "count": 1
+              },
+              {
+                "school_id": "S06",
+                "count": 2
+              },
+              {
+                "school_id": "S03",
+                "count": 1
+              }
+            ]
+          },
+          {
+            "step_index": 5,
+            "title": "按「team」分组，原始记录行数",
+            "basis_text": "筛选：event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"，status = \"已举办\"；分组：team",
+            "metrics": [],
+            "table_rows": [
+              {
+                "team": "海星队",
+                "count": 4
+              },
+              {
+                "team": "星河队",
+                "count": 2
+              },
+              {
+                "team": "启明队",
+                "count": 3
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Q3",
+        "question": "有人说 2026 年 10 月天文馆流动讲座比 9 月多出的人次全靠一支队伍。只看已举办的讲座，按 attendance 求和，给出全馆和各队两个月的到场人次及变化，指出哪支队伍增量最大，并判断还有没有其他队伍也增长了。",
+        "reference": {
+          "overall": {
+            "september": 412,
+            "october": 463,
+            "delta": 51
+          },
+          "by_team": {
+            "启明队": {
+              "september": 140,
+              "october": 157,
+              "delta": 17
+            },
+            "星河队": {
+              "september": 140,
+              "october": 73,
+              "delta": -67
+            },
+            "海星队": {
+              "september": 132,
+              "october": 233,
+              "delta": 101
+            }
+          },
+          "teams_with_growth": [
+            "启明队",
+            "海星队"
+          ],
+          "largest_gain": "海星队"
+        },
+        "grade": "pass",
+        "calls": 4,
+        "seconds": 8.513,
+        "review": {
+          "verdict": "pass",
+          "quote": "",
+          "steps": [],
+          "reason": "全馆9月412、10月463（+51）；海星132→233（+101）、启明140→157（+17）、星河140→73（−67），合计+51，与步骤3、4一致，无事实错误。"
+        },
+        "review_status": "passed",
+        "final": {
+          "summary": "只看已举办的讲座、按 attendance 求和：全馆 9 月 412 人次，10 月 463 人次，增加 51 人次（+12.4%）。\n\n各队两个月到场人次及变化：\n- 海星队：132 → 233，+101（+76.5%）\n- 启明队：140 → 157，+17（+12.1%）\n- 星河队：140 → 73，−67（−47.9%）\n\n增量最大的是海星队（+101 人次）。但\"全靠一支队伍\"的说法不成立：启明队也增长了 17 人次，只是被星河队减少的 67 人次部分抵消，才使全馆净增 51 人次。也就是说，10 月比 9 月多出的人次并非只来自一支队伍，而是海星队与启明队共同增长、星河队下滑后的净结果。",
+          "hypotheses": [],
+          "findings": [
+            {
+              "claim": "全馆已举办讲座到场人次 9 月 412、10 月 463，净增 51 人次（+12.4%）。",
+              "evidence_steps": [
+                3
+              ]
+            },
+            {
+              "claim": "海星队 132→233（+101），为增量最大队伍；启明队 140→157（+17）也实现增长；星河队 140→73（−67）下降。",
+              "evidence_steps": [
+                4
+              ]
+            },
+            {
+              "claim": "三队变化合计 +101+17−67 = +51，与全馆净增一致，说明净增由海星队与启明队共同贡献、被星河队部分抵消。",
+              "evidence_steps": [
+                3,
+                4
+              ]
+            }
+          ],
+          "recommendations": [],
+          "caveats": [
+            "统计仅含 status = 已举办 的讲座，已取消的 3 条记录未计入。",
+            "按 attendance 求和口径，未按讲座场次做平均。"
+          ],
+          "next_questions": []
+        },
+        "steps": [
+          {
+            "step_index": 1,
+            "title": "按「status」分组，原始记录行数",
+            "basis_text": "筛选：无筛选；分组：status",
+            "metrics": [],
+            "table_rows": [
+              {
+                "status": "已举办",
+                "count": 21
+              },
+              {
+                "status": "已取消",
+                "count": 3
+              }
+            ]
+          },
+          {
+            "step_index": 2,
+            "title": "按「team」分组，原始记录行数",
+            "basis_text": "筛选：无筛选；分组：team",
+            "metrics": [],
+            "table_rows": [
+              {
+                "team": "海星队",
+                "count": 8
+              },
+              {
+                "team": "启明队",
+                "count": 8
+              },
+              {
+                "team": "星河队",
+                "count": 8
+              }
+            ]
+          },
+          {
+            "step_index": 3,
+            "title": "按「event_date」逐月汇总，「attendance」求和",
+            "basis_text": "筛选：status = \"已举办\"，event_date ≥ \"2026-09-01\"，event_date < \"2026-11-01\"；分组：month",
+            "metrics": [],
+            "table_rows": [
+              {
+                "month": "2026-09",
+                "sum": 412
+              },
+              {
+                "month": "2026-10",
+                "sum": 463
+              }
+            ]
+          },
+          {
+            "step_index": 4,
+            "title": "按「event_date」逐月分「team」汇总，「attendance」求和",
+            "basis_text": "筛选：status = \"已举办\"，event_date ≥ \"2026-09-01\"，event_date < \"2026-11-01\"；分组：month、team",
+            "metrics": [],
+            "table_rows": [
+              {
+                "month": "2026-09",
+                "team": "启明队",
+                "sum": 140
+              },
+              {
+                "month": "2026-09",
+                "team": "星河队",
+                "sum": 140
+              },
+              {
+                "month": "2026-09",
+                "team": "海星队",
+                "sum": 132
+              },
+              {
+                "month": "2026-10",
+                "team": "启明队",
+                "sum": 157
+              },
+              {
+                "month": "2026-10",
+                "team": "星河队",
+                "sum": 73
+              },
+              {
+                "month": "2026-10",
+                "team": "海星队",
+                "sum": 233
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Q4",
+        "question": "2026 年 10 月已举办的天文馆讲座，能从这张表确定全部交通费吗？请给出 travel_cny 已填写的场次数和金额合计，分别列出漏填金额和明确记录为零元的 event_id。",
+        "reference": {
+          "known_events": 8,
+          "known_travel_cny": "475.65",
+          "missing_ids": [
+            "E18"
+          ],
+          "zero_ids": [
+            "E15"
+          ],
+          "complete_total_known": false
+        },
+        "grade": "pass",
+        "calls": 4,
+        "seconds": 9.592,
+        "review": {
+          "verdict": "pass",
+          "quote": "",
+          "steps": [],
+          "reason": "步骤4-8与报告一致：9场已举办，8场非空合计475.65元，E18为空漏填，E15明确为0元，结论合理。"
+        },
+        "review_status": "passed",
+        "final": {
+          "summary": "不能确定全部交通费。2026 年 10 月已举办的讲座共 9 场，其中 travel_cny 已填写的有 8 场，金额合计 475.65 元；另有 1 场（E18）travel_cny 为空，属于漏填，金额未知，因此无法得出全部交通费总额。明确记录为零元的场次为 E15（0.00 元）。",
+          "hypotheses": [],
+          "findings": [
+            {
+              "claim": "2026 年 10 月已举办讲座共 9 场记录。",
+              "evidence_steps": [
+                6
+              ]
+            },
+            {
+              "claim": "其中 travel_cny 非空的有 8 场，金额合计 475.65 元。",
+              "evidence_steps": [
+                4,
+                5
+              ]
+            },
+            {
+              "claim": "漏填（travel_cny 为空）的场次为 E18，共 1 场，金额未知。",
+              "evidence_steps": [
+                7
+              ]
+            },
+            {
+              "claim": "明确记录为零元的场次为 E15。",
+              "evidence_steps": [
+                8
+              ]
+            }
+          ],
+          "recommendations": [],
+          "caveats": [
+            "E18 的交通费为空，不能视为 0 元，故 475.65 元只是已填写部分的合计，不是全部交通费。",
+            "E15 的 0.00 元是明确记录为零，与漏填含义不同。"
+          ],
+          "next_questions": []
+        },
+        "steps": [
+          {
+            "step_index": 1,
+            "title": "按「status」分组，原始记录行数",
+            "basis_text": "筛选：无筛选；分组：status",
+            "metrics": [],
+            "table_rows": [
+              {
+                "status": "已举办",
+                "count": 21
+              },
+              {
+                "status": "已取消",
+                "count": 3
+              }
+            ]
+          },
+          {
+            "step_index": 2,
+            "title": "按「topic」分组，原始记录行数",
+            "basis_text": "筛选：无筛选；分组：topic",
+            "metrics": [],
+            "table_rows": [
+              {
+                "topic": "月球",
+                "count": 10
+              },
+              {
+                "topic": "太阳",
+                "count": 8
+              },
+              {
+                "topic": "星座",
+                "count": 6
+              }
+            ]
+          },
+          {
+            "step_index": 3,
+            "title": "按「team」分组，原始记录行数",
+            "basis_text": "筛选：无筛选；分组：team",
+            "metrics": [],
+            "table_rows": [
+              {
+                "team": "海星队",
+                "count": 8
+              },
+              {
+                "team": "启明队",
+                "count": 8
+              },
+              {
+                "team": "星河队",
+                "count": 8
+              }
+            ]
+          },
+          {
+            "step_index": 4,
+            "title": "「travel_cny」非空值数",
+            "basis_text": "筛选：event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"，status = \"已举办\"；分组：全表汇总",
+            "metrics": [
+              {
+                "name": "count",
+                "value": 8,
+                "unit": "count",
+                "row_count": 8
+              }
+            ],
+            "table_rows": []
+          },
+          {
+            "step_index": 5,
+            "title": "「travel_cny」求和",
+            "basis_text": "筛选：event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"，status = \"已举办\"；分组：全表汇总",
+            "metrics": [
+              {
+                "name": "sum",
+                "value": "475.65",
+                "unit": "CNY",
+                "row_count": 8
+              }
+            ],
+            "table_rows": []
+          },
+          {
+            "step_index": 6,
+            "title": "原始记录行数",
+            "basis_text": "筛选：event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"，status = \"已举办\"；分组：全表汇总",
+            "metrics": [
+              {
+                "name": "count",
+                "value": 9,
+                "unit": "count",
+                "row_count": 9
+              }
+            ],
+            "table_rows": []
+          },
+          {
+            "step_index": 7,
+            "title": "按「event_id」分组，「travel_cny」非空值数",
+            "basis_text": "筛选：event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"，status = \"已举办\"，travel_cny 为空；分组：event_id",
+            "metrics": [],
+            "table_rows": [
+              {
+                "event_id": "E18",
+                "count": 0
+              }
+            ]
+          },
+          {
+            "step_index": 8,
+            "title": "按「event_id」分组，「travel_cny」求和",
+            "basis_text": "筛选：event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"，status = \"已举办\"，travel_cny = 0；分组：event_id",
+            "metrics": [],
+            "table_rows": [
+              {
+                "event_id": "E15",
+                "sum": "0.00"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "Q5",
+        "question": "我在核对天文馆 2026 年 10 月已举办讲座的场均到场人次。每行代表一场，attendance 是到场人次。请列出各队的场次数和场均人次，再给出全馆按场次计算的平均值。直接把三支队伍的场均人次做算术平均合适吗？为什么？",
+        "reference": {
+          "by_team": {
+            "启明队": {
+              "events": 3,
+              "attendance": 157,
+              "mean": "52.33"
+            },
+            "星河队": {
+              "events": 2,
+              "attendance": 73,
+              "mean": "36.50"
+            },
+            "海星队": {
+              "events": 4,
+              "attendance": 233,
+              "mean": "58.25"
+            }
+          },
+          "overall": {
+            "events": 9,
+            "attendance": 463,
+            "mean": "51.44"
+          },
+          "unweighted_mean_of_means": "49.03"
+        },
+        "grade": "partial",
+        "calls": 4,
+        "seconds": 9.199,
+        "review": {
+          "verdict": "pass",
+          "quote": "",
+          "steps": [],
+          "reason": "场次数、各队均值与全馆均值均与步骤3-5一致；加权平均与简单平均的差异及原因推导正确。"
+        },
+        "review_status": "passed",
+        "final": {
+          "summary": "2026 年 10 月已举办讲座（共 9 场）按队统计：\n\n| 队伍 | 场次数 | 场均到场人次 |\n|---|---|---|\n| 海星队 | 4 | 58.25 |\n| 启明队 | 3 | 52.33 |\n| 星河队 | 2 | 36.50 |\n\n全馆按场次计算的平均到场人次为 **51.44 人次/场**（9 场共 463 人次 ÷ 9）。\n\n直接把三支队伍的场均人次做算术平均**不合适**。三队场次数不同（4、3、2），简单平均会给每队相同权重，等于把 2 场的星河队和 4 场的海星队同等看待，结果会偏离真实的按场次平均。三队场均的简单平均为 (58.25+52.33+36.50)/3 ≈ 49.03，低于正确的 51.44，因为场次最多的海星队场均最高、场次最少的星河队场均最低。正确做法是按场次数加权：(58.25×4 + 52.33×3 + 36.50×2)/9 = 51.44。",
+          "hypotheses": [],
+          "findings": [
+            {
+              "claim": "10 月已举办讲座共 9 场，分布为海星队 4 场、启明队 3 场、星河队 2 场。",
+              "evidence_steps": [
+                3
+              ]
+            },
+            {
+              "claim": "各队场均到场人次：海星队 58.25、启明队 52.33、星河队 36.50。",
+              "evidence_steps": [
+                4
+              ]
+            },
+            {
+              "claim": "全馆按场次计算的平均到场人次为 51.44 人次/场（9 场）。",
+              "evidence_steps": [
+                5
+              ]
+            },
+            {
+              "claim": "三队场次数不等，简单算术平均（≈49.03）与按场次加权的 51.44 不一致，故不宜直接平均。",
+              "evidence_steps": [
+                3,
+                4,
+                5
+              ]
+            }
+          ],
+          "recommendations": [],
+          "caveats": [
+            "统计口径为 event_date 在 2026-10-01 至 2026-10-31 且 status = 已举办；已取消的 3 场未计入。",
+            "场均人次为各队 attendance 的明细均值（每行一场），未按 event_id 去重。"
+          ],
+          "next_questions": []
+        },
+        "steps": [
+          {
+            "step_index": 1,
+            "title": "按「status」分组，原始记录行数",
+            "basis_text": "筛选：无筛选；分组：status",
+            "metrics": [],
+            "table_rows": [
+              {
+                "status": "已举办",
+                "count": 21
+              },
+              {
+                "status": "已取消",
+                "count": 3
+              }
+            ]
+          },
+          {
+            "step_index": 2,
+            "title": "按「team」分组，原始记录行数",
+            "basis_text": "筛选：无筛选；分组：team",
+            "metrics": [],
+            "table_rows": [
+              {
+                "team": "海星队",
+                "count": 8
+              },
+              {
+                "team": "启明队",
+                "count": 8
+              },
+              {
+                "team": "星河队",
+                "count": 8
+              }
+            ]
+          },
+          {
+            "step_index": 3,
+            "title": "按「team」分组，原始记录行数",
+            "basis_text": "筛选：event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"，status = \"已举办\"；分组：team",
+            "metrics": [],
+            "table_rows": [
+              {
+                "team": "海星队",
+                "count": 4
+              },
+              {
+                "team": "星河队",
+                "count": 2
+              },
+              {
+                "team": "启明队",
+                "count": 3
+              }
+            ]
+          },
+          {
+            "step_index": 4,
+            "title": "按「team」分组，「attendance」均值",
+            "basis_text": "筛选：event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"，status = \"已举办\"；分组：team",
+            "metrics": [],
+            "table_rows": [
+              {
+                "team": "海星队",
+                "mean": "58.25"
+              },
+              {
+                "team": "星河队",
+                "mean": "36.5"
+              },
+              {
+                "team": "启明队",
+                "mean": "52.333333333333333333333333333333333"
+              }
+            ]
+          },
+          {
+            "step_index": 5,
+            "title": "「attendance」均值",
+            "basis_text": "筛选：event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"，status = \"已举办\"；分组：全表汇总",
+            "metrics": [
+              {
+                "name": "mean",
+                "value": "51.444444444444444444444444444444444",
+                "unit": null,
+                "row_count": 9
+              }
+            ],
+            "table_rows": []
+          }
+        ]
+      },
+      {
+        "id": "Q6",
+        "question": "天文馆要做 2026 年 10 月“月球”主题的单项核对。对星河队和启明队分别查一下，有没有已举办的讲座？有的话分别说清举办了几场，合计发生多少元交通费 travel_cny。能说这两支队伍的已举办月球讲座都记了零元交通费吗？",
+        "reference": {
+          "星河队": {
+            "events": 0,
+            "travel_cny": null,
+            "event_ids": []
+          },
+          "启明队": {
+            "events": 1,
+            "travel_cny": "0.00",
+            "event_ids": [
+              "E15"
+            ]
+          }
+        },
+        "grade": "pass",
+        "calls": 6,
+        "seconds": 13.413,
+        "review": {
+          "verdict": "pass",
+          "quote": "",
+          "steps": [],
+          "reason": "步骤4、7显示星河队无已举办月球讲座，启明队1场；步骤5、6、8显示启明队金额非空且为0.00元；步骤9-11显示星河队唯一记录为已取消、101.10元。报告结论与数据一致。"
+        },
+        "review_status": "passed",
+        "final": {
+          "summary": "2026 年 10 月「月球」主题、状态为「已举办」的讲座：\n\n- 星河队：没有已举办的讲座（0 场）。该队 10 月月球主题只有 1 条记录，状态为「已取消」，其 travel_cny 为 101.10 元，不计入已举办口径，因此已举办交通费合计为 0 场、无金额可计。\n- 启明队：有 1 场已举办讲座，travel_cny 合计 0.00 元（该记录金额非空，确为 0 元）。\n\n所以不能说“这两支队伍的已举办月球讲座都记了零元交通费”：只有启明队是已举办且记了 0 元；星河队根本没有已举办的月球讲座，其 101.10 元交通费挂在一条已取消的记录上。若把已取消记录也算进来，星河队 10 月月球主题交通费为 101.10 元。",
+          "hypotheses": [],
+          "findings": [
+            {
+              "claim": "10 月月球主题已举办讲座按队伍分组只有海星队和启明队各 1 场，星河队无已举办记录。",
+              "evidence_steps": [
+                4,
+                7
+              ]
+            },
+            {
+              "claim": "已举办口径下启明队 travel_cny 合计 0.00 元，且该字段非空（1 条非空值），属真实记零而非缺失。",
+              "evidence_steps": [
+                5,
+                6,
+                8
+              ]
+            },
+            {
+              "claim": "星河队 10 月月球主题仅 1 条记录且状态为「已取消」，其 travel_cny 为 101.10 元，故已举办口径下无场次、无金额。",
+              "evidence_steps": [
+                9,
+                10,
+                11
+              ]
+            }
+          ],
+          "recommendations": [],
+          "caveats": [
+            "星河队已举办口径下无记录，因此“0 元”是“无场次”的结果，与启明队“有 1 场且金额记为 0 元”含义不同。"
+          ],
+          "next_questions": []
+        },
+        "steps": [
+          {
+            "step_index": 1,
+            "title": "按「team」分组，原始记录行数",
+            "basis_text": "筛选：无筛选；分组：team",
+            "metrics": [],
+            "table_rows": [
+              {
+                "team": "海星队",
+                "count": 8
+              },
+              {
+                "team": "启明队",
+                "count": 8
+              },
+              {
+                "team": "星河队",
+                "count": 8
+              }
+            ]
+          },
+          {
+            "step_index": 2,
+            "title": "按「topic」分组，原始记录行数",
+            "basis_text": "筛选：无筛选；分组：topic",
+            "metrics": [],
+            "table_rows": [
+              {
+                "topic": "月球",
+                "count": 10
+              },
+              {
+                "topic": "太阳",
+                "count": 8
+              },
+              {
+                "topic": "星座",
+                "count": 6
+              }
+            ]
+          },
+          {
+            "step_index": 3,
+            "title": "按「status」分组，原始记录行数",
+            "basis_text": "筛选：无筛选；分组：status",
+            "metrics": [],
+            "table_rows": [
+              {
+                "status": "已举办",
+                "count": 21
+              },
+              {
+                "status": "已取消",
+                "count": 3
+              }
+            ]
+          },
+          {
+            "step_index": 4,
+            "title": "按「team」分组，原始记录行数",
+            "basis_text": "筛选：topic = \"月球\"，status = \"已举办\"，event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"；分组：team",
+            "metrics": [],
+            "table_rows": [
+              {
+                "team": "海星队",
+                "count": 1
+              },
+              {
+                "team": "启明队",
+                "count": 1
+              }
+            ]
+          },
+          {
+            "step_index": 5,
+            "title": "按「team」分组，「travel_cny」求和",
+            "basis_text": "筛选：topic = \"月球\"，status = \"已举办\"，event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"；分组：team",
+            "metrics": [],
+            "table_rows": [
+              {
+                "team": "海星队",
+                "sum": "120.00"
+              },
+              {
+                "team": "启明队",
+                "sum": "0.00"
+              }
+            ]
+          },
+          {
+            "step_index": 6,
+            "title": "按「team」分组，「travel_cny」非空值数",
+            "basis_text": "筛选：topic = \"月球\"，status = \"已举办\"，event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"；分组：team",
+            "metrics": [],
+            "table_rows": [
+              {
+                "team": "海星队",
+                "count": 1
+              },
+              {
+                "team": "启明队",
+                "count": 1
+              }
+            ]
+          },
+          {
+            "step_index": 7,
+            "title": "按「team」分组，原始记录行数",
+            "basis_text": "筛选：topic = \"月球\"，status = \"已举办\"，event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"，team 属于 [\"星河队\", \"启明队\"]；分组：team",
+            "metrics": [],
+            "table_rows": [
+              {
+                "team": "启明队",
+                "count": 1
+              }
+            ]
+          },
+          {
+            "step_index": 8,
+            "title": "按「team」分组，「travel_cny」求和",
+            "basis_text": "筛选：topic = \"月球\"，status = \"已举办\"，event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"，team 属于 [\"星河队\", \"启明队\"]；分组：team",
+            "metrics": [],
+            "table_rows": [
+              {
+                "team": "启明队",
+                "sum": "0.00"
+              }
+            ]
+          },
+          {
+            "step_index": 9,
+            "title": "按「team」分组，原始记录行数",
+            "basis_text": "筛选：topic = \"月球\"，event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"；分组：team",
+            "metrics": [],
+            "table_rows": [
+              {
+                "team": "海星队",
+                "count": 1
+              },
+              {
+                "team": "启明队",
+                "count": 1
+              },
+              {
+                "team": "星河队",
+                "count": 1
+              }
+            ]
+          },
+          {
+            "step_index": 10,
+            "title": "按「status」分组，原始记录行数",
+            "basis_text": "筛选：topic = \"月球\"，event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"，team = \"星河队\"；分组：status",
+            "metrics": [],
+            "table_rows": [
+              {
+                "status": "已取消",
+                "count": 1
+              }
+            ]
+          },
+          {
+            "step_index": 11,
+            "title": "按「status」分组，「travel_cny」求和",
+            "basis_text": "筛选：topic = \"月球\"，event_date ≥ \"2026-10-01\"，event_date < \"2026-11-01\"，team = \"星河队\"；分组：status",
+            "metrics": [],
+            "table_rows": [
+              {
+                "status": "已取消",
+                "sum": "101.10"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { BookOpen, Check, FileSpreadsheet, Plus, Square, X } from 'lucide-react';
-import type { DatasetView } from '../types';
+import { BookOpen, Check, FileSpreadsheet, Plus, Repeat2, ScanSearch, Square, X } from 'lucide-react';
+import type { AgentLoopMode, DatasetView } from '../types';
 import { isGuidanceQuestion } from '../utils';
 
 interface ComposerProps {
@@ -9,6 +9,9 @@ interface ComposerProps {
   question: string;
   ragEnabled: boolean;
   ragAvailable: boolean;
+  loopMode: AgentLoopMode;
+  agentLoopAvailable: boolean;
+  onChangeLoopMode: (mode: AgentLoopMode) => void;
   authorizePython: boolean;
   running: boolean;
   submitting: boolean;
@@ -31,6 +34,9 @@ export default function Composer({
   question,
   ragEnabled,
   ragAvailable,
+  loopMode,
+  agentLoopAvailable,
+  onChangeLoopMode,
   authorizePython,
   running,
   submitting,
@@ -60,6 +66,9 @@ export default function Composer({
     .map((id) => datasetMap.get(id))
     .filter((d): d is DatasetView => Boolean(d));
   const isGuidance = isGuidanceQuestion(question);
+  const agentLoop = loopMode !== 'off';
+  const review = loopMode === 'review';
+  const loopDisabled = !agentLoopAvailable || running || submitting || hasPendingInterrupt;
 
   const canSend =
     !running &&
@@ -115,6 +124,10 @@ export default function Composer({
           </button>
         </div>
 
+        {running && (
+          <small role="status">可以切换会话。所有页面断线满 30 秒后，系统将尝试取消本次分析。</small>
+        )}
+
         <textarea
           ref={textareaRef}
           className="dp-composer-textarea"
@@ -137,8 +150,43 @@ export default function Composer({
           }}
         />
 
+        {agentLoop && !running && (
+          <small role="status">
+            {isGuidance
+              ? '问候和使用帮助会直接回复。'
+              : '最多 7 轮决策、12 个计算步骤，独立的只读汇总自动分批执行，每批最多 3 个。沙箱 Python 需单独授权。深度审查仅本次有效，最多额外 2 次计费调用。'}
+          </small>
+        )}
         <div className="dp-composer-bottom">
           <div className="dp-composer-toggles">
+            <button
+              type="button"
+              className={`dp-rag-toggle ${agentLoop ? 'is-on' : ''}`}
+              disabled={loopDisabled}
+              aria-pressed={agentLoop}
+              onClick={() => onChangeLoopMode(agentLoop ? 'off' : 'standard')}
+              title={agentLoopAvailable
+                ? '本次启用 V2 Agent Loop，最多 7 轮决策、12 个计算步骤'
+                : '请在后端启用 LLM 和 Tool Calling'}
+            >
+              {agentLoop ? <Check size={14} strokeWidth={2.4} /> : <Repeat2 size={14} />}
+              <span>Agent Loop{!agentLoopAvailable && ' · 需 LLM + Tool Calling'}</span>
+            </button>
+
+            {agentLoop && !isGuidance && (
+              <button
+                type="button"
+                className={`dp-rag-toggle ${review ? 'is-on' : ''}`}
+                disabled={loopDisabled}
+                aria-pressed={review}
+                onClick={() => onChangeLoopMode(review ? 'standard' : 'review')}
+                title="模型独立审查一次，发现冲突后由原模型复核。最多额外 2 次计费调用。"
+              >
+                {review ? <Check size={14} strokeWidth={2.4} /> : <ScanSearch size={14} />}
+                <span>深度审查</span>
+              </button>
+            )}
+
             <button
               type="button"
               className={`dp-rag-toggle ${ragEnabled ? 'is-on' : ''}`}

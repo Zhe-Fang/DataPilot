@@ -6,12 +6,12 @@
 
 Native OpenAI Tool Calling · Deterministic DSL & Semantic Layer · SHA-256 Locked Docker Sandbox · MCP & Observability
 
-[![CI](https://github.com/lifuxiaojiedegou/DataPilot-Showcase/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lifuxiaojiedegou/DataPilot-Showcase/actions/workflows/ci.yml)
+[![CI](https://github.com/Zhe-Fang/DataPilot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Zhe-Fang/DataPilot/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![React 19 + Vite](https://img.shields.io/badge/Frontend-React%2019%20%2B%20Vite-61DAFB?logo=react&logoColor=black)](frontend/package.json)
 [![Docker Sandbox](https://img.shields.io/badge/Sandbox-Docker%20Locked-2496ED?logo=docker&logoColor=white)](docker/sandbox/Dockerfile)
 [![Fixed-planner end-to-end regression (24/24)](https://img.shields.io/badge/Fixed%20planner%20E2E%20regression-24%2F24-2EA043)](benchmark/EVAL-SPEC.md)
-[![Live interactive agent eval (6/6)](https://img.shields.io/badge/Live%20interactive%20eval-6%2F6%20(100%25)-2EA043)](reports/LIVE-EVAL-REPORT.md#102-live-interactive-agent-eval-flywheel-scriptseval_interactive_agentpy)
+[![Agent Loop V2](https://img.shields.io/badge/Agent%20Loop%20V2-Evaluation-2563EB)](reports/V2-EVALUATION.md)
 [![Live LLM benchmark report](https://img.shields.io/badge/Live%20LLM%20report-Tool%20Calling%20A%2FB-526780)](reports/LIVE-EVAL-REPORT.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -23,9 +23,15 @@ Native OpenAI Tool Calling · Deterministic DSL & Semantic Layer · SHA-256 Lock
 
 ---
 
-![DataPilot Workbench Overview](assets/showcase/hero-workbench.png)
+**Offline replay** · On the [index.html](reports/v2/index.html) page, select **Download raw file** and open the saved file in a browser. Inspect six saved Flash responses, review decisions and tool results on synthetic data. No installation or model key is required. In the workbench, open **实测回放 · 讲座人次归因** from an empty chat or the examples menu for the Q3 walkthrough.
 
-> **What makes DataPilot different?** Most LLM data-analysis demos let a model compute numbers in prose or run unverified code directly on the host. **DataPilot strictly separates planning from computation and publication**: every published number is computed inside a locked, networkless Docker container, audited by an independent verifier before release, and paired with calculation basis cards, published result-row evidence (when table rows are emitted), and Route A deterministic plan replay (while Route B reruns regenerate sandbox Python for reproducibility checks).
+![DataPilot V2 lecture attendance breakdown and evidence replay](reports/v2/preview.png)
+
+**How did one team add 101 attendees when total attendance grew by only 51?** Open step 4 in Q3 to reconcile the six team-month rows. Q2 shows a revision with an incomplete citation. Q5 shows a correct mean accompanied by an incorrect date range in the notes.
+
+[Live model evaluation](reports/V2-EVALUATION.md) · [Recompute results](reports/v2/README.md) · [Workbench overview](assets/showcase/hero-workbench.png)
+
+Nine of 12 new tasks met the full rubric. On six separate lecture questions, four reports met the rubric both before and after optional review.
 
 ---
 
@@ -43,7 +49,7 @@ Real business and financial spreadsheets break toy "LLM + Code Interpreter" demo
 
 | Real-World Failure Mode | Typical LLM Data Agent | DataPilot |
 | :--- | :--- | :--- |
-| **Numeric hallucination** | LLM summarizes or computes figures directly in free-form text | **Zero-LLM `SYNTHESIZE` gate**: numbers are published only after independent verification; optional `AI Narration` runs asynchronously *after* publication on verified outputs |
+| **Numeric hallucination** | LLM summarizes or computes figures directly in free-form text | **Zero-LLM `SYNTHESIZE` gate for single-step analysis**: numbers are published only after independent verification; optional `AI Narration` runs asynchronously *after* publication on verified outputs |
 | **Messy Excel headers & encodings** | Parses row 1 blindly (`Sales Report` merged title breaks all columns) or fails on GB18030 CSV | **Sandboxed Import Preview**: host never parses `.xlsx`; users pick the true physical header row, switch sheets/encodings (`csv_auto_v1`), and preview live before versioning |
 | **Silent ID corruption (`00123` vs `123`)** | Infers numeric IDs as integers and silently merges distinct store/account codes | **Leading-zero protection + `text_columns` lock**: preserved across immutable dataset versions and enforced in *both* the DSL validator and Route B row-key audit |
 | **Look-ahead bias in financial backtests** | Aligns observations by `period_end`, silently leaking unpublished quarterly filings | **Point-in-time disclosure binding (`published_at_column`)**: bind custom disclosure columns (`published_at`, `disclosure_date`, `公告日`) in Import Preview or via plan-aware clarification; structurally forbids binding `period_end` as a disclosure column and normalizes timezone timestamps across CSV & XLSX audits |
@@ -62,14 +68,22 @@ Real business and financial spreadsheets break toy "LLM + Code Interpreter" demo
 ![Import Preview Modal](assets/showcase/import-preview-modal.png)
 
 ### 2. Dual-Route Execution, Native Tool Calling & Independent Verification
-- **Native OpenAI Tool Calling Orchestration**: both single-turn planning (`run_dsl_query`, `ask_clarification`, `propose_python_analysis`, `refine_filter`) and multi-step investigation (`run_dsl_step`, `run_python_step`, `conclude_investigation`) speak standard OpenAI tool calls with automatic compatibility fallback to `json_object` mode on older endpoints.
+- **Native tool calling** — The single-turn planner can fall back to `json_object` on compatible endpoints. Agent Loop requires native tool calls to query, clarify or answer based on the results.
 - **Route A (`verified_dsl`)**: structured analytical plans validated against frozen dataset profiles (with privacy-safe actionable retry feedback on `COLUMN_MISMATCH` schema errors, `<= 256` chars and zero raw column/cell leaks), executed deterministically by a pure-Python stdlib DSL engine inside Docker—including native **`date_trunc`** (`week`/`month`/`quarter`/`year`) chaining directly into `period_shift` and `relative_change`—and supporting **deterministic plan replay**.
 - **Route B (`sandbox_audited`)**: for complex custom analytics beyond DSL operators, generates sandboxed Python that requires **explicit one-time user approval**, runs in the isolated container, and must pass schema, invariant, and (when `row_keys_in_source` is declared) source row-key audits before publication. Rerunning Route B regenerates the script against the frozen input to check reproducibility while keeping `sandbox_audited` scope.
-- **Auditable provenance**: every published result ships with a **Calculation Basis Card** (filter rules, deduplication sort keys, semantic metric citations, boundary notes); when published result rows exist, users can open the **Evidence Drawer** to inspect row values, metric basis, execution route, and source step, while the Row Evidence API also returns `artifact_sha256`. Source-row key existence is verified whenever `row_keys_in_source` is declared (scalar-only runs carry no table rows or row keys).
+- **Evidence** — Single-turn reports show filters and deduplication rules in the calculation basis card. When published rows are available, the evidence drawer shows values and their source. In Agent Loop reports, select a cited step to inspect the query and its results.
 
 ![Route B Audited Python Sandbox Execution and Runtime Status](assets/showcase/offline-route-b-approval.png)
 
 ### 3. Interactive Analysis Workbench & Precision Finance UX
+- **Agent Loop · V2 (opt-in)** Enable an LLM with native tools, then select Agent Loop for one submission or send `agent_loop: true` to `POST /api/runs`. Allow up to seven decisions and twelve computation steps. The final decision is reserved for an answer or clarification. Python requires separate approval.
+- **Deep review (off by default)** Enable it for one Agent Loop submission or send both `agent_loop: true` and `deep_review: true`. Before publication, the configured model checks the question, columns, observations and direct report in a separate context. A conflict anchored to a quote and valid steps allows one author decision to keep the draft or revise text only. Both calls are tool-free and share the run budget (up to two additional billed calls). Clarifications skip review. Unavailable checks and invalid revisions retain the draft. Reports set `review_status` to `passed` (no clear conflict found), `unsure`, `kept`, `revised` or `unavailable`, or null when disabled. Model review cannot guarantee accuracy.
+- **V2 evidence and verification** Reports retain the runtime `step_index`. Failed steps leave gaps. Resolve `evidence_steps` by ID instead of array position. The model can distinguish results within a batch by decision and call ID. Python outputs containing numeric fields retain finite-number checks. Text or boolean lists require unique keys mapped to source columns. The verifier checks that the keys exist in the frozen input.
+
+V2 lets the model summarize the current tool results directly. The host supplies the title and checks finding references against published steps. The workbench and exported briefs label this interpretation separately (`summary_source: direct`, `grounded: false`). Execution checks do not certify each claim. If synthesis fails, only the calculation steps are presented.
+
+The workbench sends `X-Run-Lifetime: event-stream` on submissions, row follow-ups, clarification resumes and replays. Switching sessions keeps the progress stream open. The runtime requests cancellation if no SSE viewer connects within 30 seconds of submission or reconnects within 30 seconds of the last detected disconnect. Reconnecting viewers can resume from their last event ID. Cancellation is cooperative and a model request already sent may still incur charges. Other API clients default to independent runs. MCP runs are unaffected.
+
 - **Multi-Chart Interactive SVG & 2× PNG Export**: switch between bar, line, and pie views or `Original / Descending / Ascending` order directly in the browser (sorted with canonical decimal comparison), hover exact values, or export high-resolution 2× PNGs alongside the sandbox-rendered audit PNG.
 - **Exact Financial Formatting**: switch monetary columns between exact values and `万元` (`10k`) view using string + `BigInt` `HALF_UP` rounding; click any scaled monetary cell to copy the exact value.
 - **Pluggable Live LLM + Zero-Key Offline Mode**: works out of the box in offline mode (set `AGENT_LLM_ENABLED=false` in the process environment to guarantee zero `.env` reads) or connects to any OpenAI-compatible API (DeepSeek, Qwen/DashScope, OpenAI, local Ollama), with per-run and daily cost/call budget guards for billed remote APIs (local loopback endpoints run unbilled by default; remote billed models without built-in pricing must set both input and output per-1M token prices in [`.env.example`](.env.example)).
@@ -101,7 +115,7 @@ flowchart LR
     UI["React 19 + Vite Workbench<br/>(Import Preview · Multi-Chart SVG · Semantic/Prefs · Observability · Brief Export)"]
     MCP["External AI Clients<br/>(Claude Desktop / Cursor via /mcp, /mcp/agent & stdio)"]
     API["FastAPI + SSE API<br/>(Session Runtime · Budget Guard · Telemetry · Brief Exporter)"]
-    ORCH["Tool-Calling Orchestrator<br/>(Single-Turn LangGraph + Phase 2 Hybrid Investigator)"]
+    ORCH["Tool-Calling Orchestrator<br/>(Single-Turn LangGraph + Phase 2 Hybrid Investigator + Agent Loop V2)"]
     SEM["Semantic Layer & Memory<br/>(Session Metrics · Preset Packs · Workspace Preferences)"]
     LLM["OpenAI-Compatible LLM<br/>(Tool Calling Planner · Investigator · Codegen · Post-Publish Narrator)"]
     DOCKER["Locked Docker Sandbox (agent-sandbox:m1)<br/>(network=none · read-only · cap_drop=ALL · UID 10001)"]
@@ -115,7 +129,9 @@ flowchart LR
     ORCH -.->|"Budgeted Tool Calls"| LLM
     ORCH -->|"DSL (incl. date_trunc) / Approved Python / Preview"| DOCKER
     DOCKER --> VERIFIER
-    VERIFIER -->|"Verified Publication Only"| STORE
+    VERIFIER -->|"Verified tool results"| STORE
+    VERIFIER -->|"Observations"| ORCH
+    ORCH -->|"V2 reports and citations, optional model review"| STORE
     STORE --> API
 ```
 
@@ -129,14 +145,16 @@ All gates below are reproducible locally and automatically enforced in [GitHub A
 
 | Gate | Scope | Verified Result |
 | :--- | :--- | :--- |
-| **Offline Unit Suite** | `tests/unit/` (DSL & `date_trunc`, tabular, point-in-time disclosure binding, Semantic Layer, preferences, brief export, telemetry/observability, verifier, sandbox policy, API, RAG, MCP, Tool Calling & budget isolation) | **1,286 passed** |
+| **Offline Unit Suite** | `tests/unit/` (DSL & `date_trunc`, tabular, point-in-time disclosure binding, Semantic Layer, preferences, brief export, telemetry/observability, verifier, sandbox policy, API, RAG, MCP, Tool Calling & budget isolation) | 1,502 cases · `pytest tests/unit` |
 | **24-Task Benchmark (`eval-m3`, offline)** | Fixed-planner regression suite (`M3FixturePlanner`) on retail orders (20,120 rows), corporate financials, and daily NAV across L1–L4 (`21 verified_dsl` + `3 planning-stage boundary decisions`) | **24 / 24 passed (100%)** |
 | **Hallucination Metrics (offline)** | Task-level & claim-level numeric hallucination rate across offline `eval-m3` | **0.0% / 0.0%** |
 | **Docker Security & Route B Integration** | Live container checks (`test_docker_profile.py`, `test_docker_sandbox_smoke.py`, `test_m3_route_b_docker.py`): non-root `10001:10001`, `network=none`, read-only rootfs, `cap_drop=ALL`, limits, crash recovery | **19 / 19 passed** |
 | **Offline Secret Isolation** | File-open hook on repo `.env` with process env `AGENT_LLM_ENABLED=false` (including Chroma & FastMCP startup) | **0 `.env` open attempts** |
-| **Frontend Tests & Build** | `npm test` (13 unit tests) + `tsc -b && vite build` (strict TypeScript + production bundle) | **13 / 13 passed (0 errors)** |
+| **Frontend Tests & Build** | `npm test` (18 unit tests) + `tsc -b && vite build` (strict TypeScript + production bundle) | **18 / 18 passed (0 errors)** |
 
 ### Live LLM Evaluations (Run Outside CI)
+
+The [two V2 evaluations](reports/V2-EVALUATION.md) measure full-task delivery and optional review separately. Run `python reports/v2/verify.py` to check the saved grades and representative calculations. The earlier experiments below use different tasks and grading criteria.
 
 1. **Live Interactive Agent Eval Flywheel (`scripts/eval_interactive_agent.py`, `deepseek-flash` + locked Docker)**:
    - **Pass Rate**: **`6 / 6 (100.0%)`** covering `date_trunc` monthly trends, Semantic Layer + authorized Route B Python (`sandbox_audited`), cross-session preference memory, Phase 2 multi-step investigation with unauthorized Python blocked by HITL, audited Markdown/HTML brief export, and `/mcp/agent` tool workflow.
@@ -148,7 +166,7 @@ All gates below are reproducible locally and automatically enforced in [GitHub A
 Architecture and evaluation reports included in this repository:
 - [Live LLM Evaluation Report](reports/LIVE-EVAL-REPORT.md) — 5-way Tool Calling A/B matrix (`flash` vs `v4-pro`, thinking ablation, Prompt Cache telemetry), 6-case Live Interactive Agent Scorecard, and historical paired feedback study
 - [OSS Architecture Benchmark](01-oss-architecture-benchmark.md) — comparative architecture study prior to implementation
-- [DataPilot Design RFC](02-my-agent-rfc.md) — threat model, execution boundaries, verification protocol, and MCP design
+- [Original Design RFC](02-my-agent-rfc.md) — threat model, execution boundaries, verification protocol, and MCP design
 - [Benchmark Evaluation Spec](benchmark/EVAL-SPEC.md) — 24-task scoring rubric and hallucination definitions
 
 ---
@@ -161,12 +179,12 @@ Architecture and evaluation reports included in this repository:
 - **Docker Desktop** (Linux container mode)
 
 ### 1. Clone and install dependencies
-> **Windows note**: As a sandbox security boundary (`src/agent_app/sandbox/policy.py`), bind-mounting paths under `C:\Users\...` is prohibited. On Windows, clone into a non-Users directory such as `D:\work\DataPilot-Showcase` or `C:\work\DataPilot-Showcase`.
+> **Windows note**: As a sandbox security boundary (`src/agent_app/sandbox/policy.py`), bind-mounting paths under `C:\Users\...` is prohibited. On Windows, clone into a non-Users directory such as `D:\work\DataPilot` or `C:\work\DataPilot`.
 
 ```bash
 # macOS / Linux / Git Bash
-git clone https://github.com/lifuxiaojiedegou/DataPilot-Showcase.git
-cd DataPilot-Showcase
+git clone https://github.com/Zhe-Fang/DataPilot.git
+cd DataPilot
 uv sync --dev
 cd frontend
 npm ci
@@ -174,14 +192,14 @@ cd ..
 ```
 ```powershell
 # Windows PowerShell 5.1 / 7 (run outside C:\Users\)
-mkdir D:\work -Force
-cd D:\work
-git clone https://github.com/lifuxiaojiedegou/DataPilot-Showcase.git
-cd DataPilot-Showcase
+New-Item -ItemType Directory -Path D:\work -Force
+Set-Location D:\work
+git clone https://github.com/Zhe-Fang/DataPilot.git
+Set-Location DataPilot
 uv sync --dev
-cd frontend
+Set-Location frontend
 npm ci
-cd ..
+Set-Location ..
 ```
 
 ### 2. Build and lock the sandbox Docker image
@@ -237,7 +255,7 @@ uv run python -m agent_app.cli serve --host 127.0.0.1 --port 8000
 
 ### 5. Run verification, MCP stdio & benchmark suites
 ```bash
-# Unit test suite (1,286 tests, offline, no Docker needed)
+# Unit test suite (offline, no Docker needed)
 AGENT_LLM_ENABLED=false uv run pytest tests/unit/ -q
 
 # Live Docker sandbox security & Route B integration gates (19 tests)
@@ -267,7 +285,7 @@ uv run python -m agent_app.cli serve --host 127.0.0.1 --port 8000 --enable-exten
 ├── benchmark/                      # 24-task financial/retail benchmark & evaluator (read-only)
 ├── docker/sandbox/                 # Locked Python 3.13 sandbox Dockerfile, entrypoint, SHA-256 image lock
 ├── frontend/                       # React 19 + TypeScript + Vite workbench (ImportPreview, Multi-Chart SVG, MetricsDrawer/Observability, ReportCard)
-├── reports/                        # Live LLM evaluation report (LIVE-EVAL-REPORT.md)
+├── reports/                        # Live model evaluations and v2/ offline replay, inputs and verifier
 ├── scripts/                        # Live evaluation runners (eval_interactive_agent.py, live_eval_m3.py, analyze_live_eval.py)
 ├── src/agent_app/
 │   ├── api/                        # FastAPI routes, SSE streaming, publications, uploads, FastMCP (/mcp, /mcp/agent, mcp_stdio)
@@ -283,9 +301,10 @@ uv run python -m agent_app.cli serve --host 127.0.0.1 --port 8000 --enable-exten
 │   ├── semantic/                   # Lightweight Semantic Layer (session metrics, preset packs) & cross-session preferences
 │   ├── storage/                    # SQLite store, immutable versioned intake, content-addressed snapshots
 │   ├── synthesize/                 # Zero-LLM answer synthesizer & audited Markdown/HTML executive brief exporter
+│   ├── v2/                         # Decision loop, tools, review and revision
 │   └── verify/                     # Independent verifier, source row-key auditor, atomic two-stage publisher
 └── tests/
-    ├── unit/                       # 1,286 fast offline unit tests
+    ├── unit/                       # Fast offline unit tests
     └── integration/                # Live Docker security, Route B, and M1–M3 benchmark gates
 ```
 

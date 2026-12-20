@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { DatasetView, LlmPublicInfo, ProfileOut, ScenarioView } from '../types';
 import { formatBytes } from '../utils';
+import ReplayButton from './ReplayButton';
 
 interface DataDrawerProps {
   initialTab: 'datasets' | 'scenarios';
@@ -291,6 +292,7 @@ export default function DataDrawer({
             </>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <ReplayButton />
               {scenarios.map((sc) => (
                 <div key={sc.id} className="dp-scenario-item">
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>

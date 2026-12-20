@@ -9,6 +9,9 @@ from agent_app.schemas.common import (
     VerificationLevel,
 )
 from agent_app.schemas.plan import BasisCard, PlanOut
+from agent_app.v2 import MAX_STEPS
+from agent_app.v2.evidence import PeriodFact
+from agent_app.v2.query import QueryMeasure
 
 
 def _nonblank(value: str) -> str:
@@ -134,15 +137,13 @@ class RagExcerpt(Contract):
     text: Annotated[str, StringConstraints(min_length=1, max_length=512), AfterValidator(_nonblank)]
 
 
-class TurnMemory(Contract):
-    question: Annotated[str, StringConstraints(min_length=1, max_length=256)]
-    status: BoundedText
-    output_kind: BoundedText | None = None
-    summary: Annotated[str, StringConstraints(min_length=1, max_length=320)] | None = None
+class InvestigationLineChart(Contract):
+    x: str
+    y: str
 
 
 class InvestigationStepResult(Contract):
-    step_index: Annotated[int, Field(ge=1, le=8)]
+    step_index: Annotated[int, Field(ge=1, le=MAX_STEPS)]
     title: Annotated[str, StringConstraints(min_length=1, max_length=160), AfterValidator(_nonblank)]
     rationale: Annotated[str, StringConstraints(min_length=1, max_length=320), AfterValidator(_nonblank)]
     status: Literal["completed", "empty", "failed"]
@@ -155,30 +156,53 @@ class InvestigationStepResult(Contract):
     table_columns: list[str] = Field(default_factory=list)
     table_rows: list[dict[str, object]] = Field(default_factory=list)
     table_units: dict[str, str] = Field(default_factory=dict)
+    measure: QueryMeasure | None = None
+    line_chart: InvestigationLineChart | None = None
+    top_k: Annotated[int, Field(ge=1, le=10)] | None = None
+    evidence: Annotated[list[PeriodFact], Field(max_length=6)] = Field(default_factory=list)
+    comparison_caveats: Annotated[list[str], Field(max_length=6)] = Field(default_factory=list)
     row_count: Count = 0
     elapsed_ms: Count = 0
     error_code: str | None = None
 
 
+class TurnMemory(Contract):
+    question: Annotated[str, StringConstraints(min_length=1, max_length=256)]
+    status: BoundedText
+    output_kind: BoundedText | None = None
+    summary: Annotated[str, StringConstraints(min_length=1, max_length=320)] | None = None
+    # Runtime-only context. No previous rows or claims are serialized into plans.
+    prior_scalar: InvestigationStepResult | None = Field(default=None, exclude=True)
+
+
 class InvestigationFinding(Contract):
     claim: Annotated[str, StringConstraints(min_length=1, max_length=500), AfterValidator(_nonblank)]
-    evidence_steps: Annotated[list[Annotated[int, Field(ge=1, le=8)]], Field(max_length=8)] = Field(default_factory=list)
+    evidence_steps: Annotated[
+        list[Annotated[int, Field(ge=1, le=MAX_STEPS)]], Field(max_length=MAX_STEPS)
+    ] = Field(default_factory=list)
 
 
 class InvestigationReport(Contract):
+    agent_loop: bool = False
+    review_status: Literal["passed", "unsure", "kept", "revised", "unavailable"] | None = None
     goal: Annotated[str, StringConstraints(min_length=1, max_length=256), AfterValidator(_nonblank)]
     headline: Annotated[str, StringConstraints(min_length=1, max_length=256), AfterValidator(_nonblank)]
     summary: Annotated[str, StringConstraints(min_length=1, max_length=1600), AfterValidator(_nonblank)]
     grounded: bool = True
+    summary_source: Literal["model", "partial", "fallback", "direct"] | None = None
+    hypotheses: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=300)]], Field(max_length=3)] = Field(
+        default_factory=list,
+    )
     verification_level: VerificationLevel = "verified_dsl"
-    findings: Annotated[list[InvestigationFinding], Field(max_length=8)] = Field(default_factory=list)
+    # The fallback may publish one scalar result per step.
+    findings: Annotated[list[InvestigationFinding], Field(max_length=MAX_STEPS)] = Field(default_factory=list)
     recommendations: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=300)]], Field(max_length=5)] = Field(
         default_factory=list,
     )
     caveats: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=300)]], Field(max_length=6)] = Field(
         default_factory=list,
     )
-    steps: Annotated[list[InvestigationStepResult], Field(min_length=1, max_length=8)]
+    steps: Annotated[list[InvestigationStepResult], Field(min_length=1, max_length=MAX_STEPS)]
     next_questions: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=160)]], Field(max_length=4)] = (
         Field(default_factory=list)
     )

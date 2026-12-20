@@ -8,6 +8,7 @@ import runpy
 from pathlib import Path
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
@@ -31,8 +32,38 @@ from agent_app.schemas import (
 )
 from agent_app.semantic import WorkspacePreferences, preferences_to_prompt_dict
 from agent_app.storage.db import RunStore
+from agent_app.synthesize.brief import _render_html_brief, _render_markdown_brief
 from test_m4_step2_api import IMAGE, REPO, LocalExecutor
 from test_m4_step4_mcp import _LiveUvicornServer, _free_loopback_port, _tool_error, _tool_json
+
+
+@pytest.mark.parametrize(("source", "caption"), [
+    (None, "分析摘要"),
+    ("model", "AI 解读"),
+    ("partial", "AI 解读（部分采用）"),
+    ("fallback", "程序生成的计算摘要"),
+])
+def test_investigation_briefs_separate_summary_facts_and_hypotheses(source, caption):
+    report = {
+        "headline": "利润变动", "summary": "本月利润下降",
+        "findings": [{"claim": "数码利润减少55元", "evidence_steps": [1]}],
+        "steps": [{"step_index": 1, "title": "按品类汇总", "status": "completed"}],
+        "caveats": ["样本量有限"],
+    }
+    if source:
+        report.update(summary_source=source, hypotheses=["退款可能增加<script>"])
+    for renderer in (_render_markdown_brief, _render_html_brief):
+        text = renderer({"investigation": report}, None)
+        assert caption in text and "本月利润下降" in text
+        assert "计算步骤" in text and "零无证数字" not in text
+        assert "数码利润减少55元" in text and "步骤 1" in text
+        assert "口径说明与局限" in text and "样本量有限" in text
+        if source:
+            assert "计算事实" in text and "待验证假设" in text
+            assert "退款可能增加&lt;script&gt;" in text and "<script>" not in text
+        else:
+            assert "关键归因发现" in text and "计算事实" not in text and "待验证假设" not in text
+
 
 def _wait_run_succeeded(client: TestClient, run_id: str, headers: dict[str, str]) -> dict:
     ev = client.get(f"/api/runs/{run_id}/events", headers=headers)
@@ -263,18 +294,22 @@ def test_workspace_preferences_defaults_and_cross_session_injection(tmp_path: Pa
         )
         assert r2_resp.status_code == 202, r2_resp.text
         r2 = r2_resp.json()
-        _wait_run_succeeded(client, r2["run_id"], h2)
+        inv = _wait_run_succeeded(client, r2["run_id"], h2)["investigation"]
+        assert inv["summary_source"] == "fallback"  # The original draft did not cite the new period facts.
         inv_payload = json.loads(seen_inv_messages[0][-1]["content"])
         assert inv_payload["user_preferences"]["preferred_date_grain"] == "month"
 
         # Investigation brief export (Markdown + HTML)
         inv_md = client.get(f"/api/runs/{r2['run_id']}/brief?format=markdown", headers=h2)
         assert inv_md.status_code == 200
-        assert "关键归因发现" in inv_md.text
-        assert "2026-02" in inv_md.text
         inv_html = client.get(f"/api/runs/{r2['run_id']}/brief?format=html", headers=h2)
         assert inv_html.status_code == 200
         assert "<!DOCTYPE html>" in inv_html.text
+        for text in (inv_md.text, inv_html.text):
+            assert "计算事实" in text and "程序生成的计算摘要" in text
+            assert inv["findings"][0]["claim"] in text
+            assert "步骤 1" in text and "2026-02" in text
+            assert "待验证假设" not in text
 
 
 def test_extended_agent_mcp_tools_over_streamable_http_and_stdio_import(tmp_path: Path, monkeypatch):

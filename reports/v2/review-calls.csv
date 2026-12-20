@@ -1,0 +1,8 @@
+task_id,phase,seconds
+Q1,review,0.394
+Q2,review,0.698
+Q2,revision,1.002
+Q3,review,1.046
+Q4,review,0.436
+Q5,review,0.785
+Q6,review,0.462
